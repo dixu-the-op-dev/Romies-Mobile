@@ -1,0 +1,180 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.BuddySize
+import com.example.data.model.CompanionCharacter
+import com.example.data.model.GeminiTtsVoice
+import com.example.data.model.LlmProvider
+import com.example.data.model.SpeechInputMode
+import com.example.data.model.ThemeMode
+import com.example.data.model.VoiceOutputMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.roamiesDataStore: DataStore<Preferences> by
+  preferencesDataStore(name = "roamies_preferences")
+
+data class RoamiesPreferences(
+  val character: CompanionCharacter = CompanionCharacter.ROAMIE_LED,
+  val buddySize: BuddySize = BuddySize.DEFAULT,
+  val themeMode: ThemeMode = ThemeMode.DARK,
+  val llmProvider: LlmProvider = LlmProvider.GROQ,
+  val modelId: String = LlmProvider.GROQ.defaultModel,
+  val customBaseUrl: String = LlmProvider.CUSTOM.defaultBaseUrl,
+  val voiceOutputMode: VoiceOutputMode = VoiceOutputMode.GEMINI_VOICE,
+  val speechInputMode: SpeechInputMode = SpeechInputMode.ANDROID_FLOW,
+  val geminiTtsVoice: GeminiTtsVoice = GeminiTtsVoice.CHARON,
+  val overlayOpacity: Float = 0.96f,
+  val ledGlowIntensity: Float = 0.72f,
+  val cursorSpeed: Float = 1.0f,
+  val screenVisionEnabled: Boolean = true,
+  val remindersMemoryEnabled: Boolean = true,
+  val openAppsUrlsEnabled: Boolean = true,
+  val webSearchEnabled: Boolean = true,
+  val accessibilityControlEnabled: Boolean = false,
+  val learnSkillsEnabled: Boolean = true,
+  val startOnBoot: Boolean = false,
+)
+
+class PreferencesRepository(private val context: Context) {
+  private object Keys {
+    val CHARACTER_ID = stringPreferencesKey("character_id")
+    val BUDDY_SIZE_ID = stringPreferencesKey("buddy_size_id")
+    val THEME_MODE_ID = stringPreferencesKey("theme_mode_id")
+    val LLM_PROVIDER_ID = stringPreferencesKey("llm_provider_id")
+    val MODEL_ID = stringPreferencesKey("model_id")
+    val CUSTOM_BASE_URL = stringPreferencesKey("custom_base_url")
+    val VOICE_MODE_ID = stringPreferencesKey("voice_mode_id")
+    val SPEECH_INPUT_MODE_ID = stringPreferencesKey("speech_input_mode_id")
+    val GEMINI_TTS_VOICE = stringPreferencesKey("gemini_tts_voice")
+    val OVERLAY_OPACITY = floatPreferencesKey("overlay_opacity")
+    val LED_GLOW_INTENSITY = floatPreferencesKey("led_glow_intensity")
+    val CURSOR_SPEED = floatPreferencesKey("cursor_speed")
+    val ABILITY_SCREEN_VISION = booleanPreferencesKey("ability_screen_vision")
+    val ABILITY_REMINDERS_MEMORY = booleanPreferencesKey("ability_reminders_memory")
+    val ABILITY_OPEN_APPS_URLS = booleanPreferencesKey("ability_open_apps_urls")
+    val ABILITY_WEB_SEARCH = booleanPreferencesKey("ability_web_search")
+    val ABILITY_ACCESSIBILITY_CONTROL = booleanPreferencesKey("ability_accessibility_control")
+    val LEARN_SKILLS_ENABLED = booleanPreferencesKey("learn_skills_enabled")
+    val START_ON_BOOT = booleanPreferencesKey("start_on_boot")
+  }
+
+  val preferencesFlow: Flow<RoamiesPreferences> =
+    context.roamiesDataStore.data.map { prefs ->
+      val provider = LlmProvider.fromId(prefs[Keys.LLM_PROVIDER_ID])
+      RoamiesPreferences(
+        character = CompanionCharacter.fromId(prefs[Keys.CHARACTER_ID]),
+        buddySize = BuddySize.fromId(prefs[Keys.BUDDY_SIZE_ID]),
+        themeMode = ThemeMode.fromId(prefs[Keys.THEME_MODE_ID]),
+        llmProvider = provider,
+        modelId = prefs[Keys.MODEL_ID]?.takeIf { it.isNotBlank() } ?: provider.defaultModel,
+        customBaseUrl =
+          prefs[Keys.CUSTOM_BASE_URL]?.takeIf { it.isNotBlank() }
+            ?: LlmProvider.CUSTOM.defaultBaseUrl,
+        voiceOutputMode = VoiceOutputMode.fromId(prefs[Keys.VOICE_MODE_ID]),
+        speechInputMode = SpeechInputMode.fromId(prefs[Keys.SPEECH_INPUT_MODE_ID]),
+        geminiTtsVoice = GeminiTtsVoice.fromName(prefs[Keys.GEMINI_TTS_VOICE]),
+        overlayOpacity = (prefs[Keys.OVERLAY_OPACITY] ?: 0.96f).coerceIn(0.4f, 1.0f),
+        ledGlowIntensity = (prefs[Keys.LED_GLOW_INTENSITY] ?: 0.72f).coerceIn(0.15f, 1.0f),
+        cursorSpeed = (prefs[Keys.CURSOR_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
+        screenVisionEnabled = prefs[Keys.ABILITY_SCREEN_VISION] ?: true,
+        remindersMemoryEnabled = prefs[Keys.ABILITY_REMINDERS_MEMORY] ?: true,
+        openAppsUrlsEnabled = prefs[Keys.ABILITY_OPEN_APPS_URLS] ?: true,
+        webSearchEnabled = prefs[Keys.ABILITY_WEB_SEARCH] ?: true,
+        accessibilityControlEnabled = prefs[Keys.ABILITY_ACCESSIBILITY_CONTROL] ?: false,
+        learnSkillsEnabled = prefs[Keys.LEARN_SKILLS_ENABLED] ?: true,
+        startOnBoot = prefs[Keys.START_ON_BOOT] ?: false,
+      )
+    }
+
+  suspend fun setCharacter(character: CompanionCharacter) {
+    context.roamiesDataStore.edit {
+      it[Keys.CHARACTER_ID] = character.id
+      if (it[Keys.GEMINI_TTS_VOICE] == null || character == CompanionCharacter.JARVIS) {
+        it[Keys.GEMINI_TTS_VOICE] = character.defaultGeminiVoiceId
+      }
+    }
+  }
+
+  suspend fun setBuddySize(size: BuddySize) {
+    context.roamiesDataStore.edit { it[Keys.BUDDY_SIZE_ID] = size.id }
+  }
+
+  suspend fun setThemeMode(mode: ThemeMode) {
+    context.roamiesDataStore.edit { it[Keys.THEME_MODE_ID] = mode.id }
+  }
+
+  suspend fun setLlmProvider(provider: LlmProvider) {
+    context.roamiesDataStore.edit {
+      it[Keys.LLM_PROVIDER_ID] = provider.id
+      it[Keys.MODEL_ID] = provider.defaultModel
+    }
+  }
+
+  suspend fun setModelId(modelId: String) {
+    context.roamiesDataStore.edit { it[Keys.MODEL_ID] = modelId.trim() }
+  }
+
+  suspend fun setCustomBaseUrl(url: String) {
+    context.roamiesDataStore.edit { it[Keys.CUSTOM_BASE_URL] = url.trim() }
+  }
+
+  suspend fun setVoiceOutputMode(mode: VoiceOutputMode) {
+    context.roamiesDataStore.edit { it[Keys.VOICE_MODE_ID] = mode.id }
+  }
+
+  suspend fun setSpeechInputMode(mode: SpeechInputMode) {
+    context.roamiesDataStore.edit { it[Keys.SPEECH_INPUT_MODE_ID] = mode.id }
+  }
+
+  suspend fun setGeminiTtsVoice(voice: GeminiTtsVoice) {
+    context.roamiesDataStore.edit { it[Keys.GEMINI_TTS_VOICE] = voice.voiceName }
+  }
+
+  suspend fun setOverlayOpacity(opacity: Float) {
+    context.roamiesDataStore.edit { it[Keys.OVERLAY_OPACITY] = opacity.coerceIn(0.4f, 1.0f) }
+  }
+
+  suspend fun setLedGlowIntensity(intensity: Float) {
+    context.roamiesDataStore.edit { it[Keys.LED_GLOW_INTENSITY] = intensity.coerceIn(0.15f, 1.0f) }
+  }
+
+  suspend fun setCursorSpeed(speed: Float) {
+    context.roamiesDataStore.edit { it[Keys.CURSOR_SPEED] = speed.coerceIn(0.5f, 2.0f) }
+  }
+
+  suspend fun setScreenVisionEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.ABILITY_SCREEN_VISION] = enabled }
+  }
+
+  suspend fun setRemindersMemoryEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.ABILITY_REMINDERS_MEMORY] = enabled }
+  }
+
+  suspend fun setOpenAppsUrlsEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.ABILITY_OPEN_APPS_URLS] = enabled }
+  }
+
+  suspend fun setWebSearchEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.ABILITY_WEB_SEARCH] = enabled }
+  }
+
+  suspend fun setAccessibilityControlEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.ABILITY_ACCESSIBILITY_CONTROL] = enabled }
+  }
+
+  suspend fun setLearnSkillsEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.LEARN_SKILLS_ENABLED] = enabled }
+  }
+
+  suspend fun setStartOnBoot(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.START_ON_BOOT] = enabled }
+  }
+}

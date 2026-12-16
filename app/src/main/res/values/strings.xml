@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Roamies Mobile</string>
+    <string name="accessibility_service_description">Allows Roamies Mobile to read visible UI labels and optionally perform user-confirmed taps, scrolls, or text entry on your behalf when Hands Control is enabled.</string>
+    <string name="overlay_channel_name">Roamies Overlay</string>
+    <string name="overlay_channel_desc">Keeps your floating Roamies sidekick active on screen.</string>
+    <string name="reminder_channel_name">Roamies Nudges &amp; Reminders</string>
+    <string name="reminder_channel_desc">Scheduled reminders and recurring routines from your Roamies companion.</string>
+</resources>

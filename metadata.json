@@ -1,0 +1,6 @@
+{
+  "name": "Roamies Mobile",
+  "description": "Interactive AI screen sidekick with floating overlay, screen vision, voice input, reminders, and optional app assistance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
