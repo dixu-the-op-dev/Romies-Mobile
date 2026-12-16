@@ -1,0 +1,46 @@
+name: Bug Report
+description: Report a crash, overlay gesture issue, Accessibility hiccup, or API problem in Roamies Mobile
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue with **Roamies Mobile**! Please remove any personal API keys (`gsk_*`, `AQ.*`, `AIza*`) before submitting.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Area
+      options:
+        - Floating Buddy / Gestures / Fling Physics
+        - 5-Mode Cursor / Autonomous Accessibility Hands
+        - Screen Vision (MediaProjection)
+        - Whisper Flow STT / Voice TTS
+        - Gemini Image Gen / Groq / LLM Providers
+        - Liquid Glass Control Panel / Room Memory
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device, ROM & Android Version
+      placeholder: "e.g., Pixel 8 / Redmi Note 13 • Android 15 (HyperOS 2)"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Summon Roamie LED buddy
+        2. Trigger 2x Tap or close & reopen app
+        3. Observe behavior...
+    validations:
+      required: true

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Download Latest Romies.apk
+    url: https://github.com/dixu-the-op-dev/romies-mobile/releases/latest
+    about: Grab the newest automated Romies.apk release build
+  - name: CI Workflow Runs
+    url: https://github.com/dixu-the-op-dev/romies-mobile/actions/workflows/build-apk.yml
+    about: Inspect automated unit/Robolectric tests and APK builds

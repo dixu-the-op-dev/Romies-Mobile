@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" width="1200" height="260" role="img" aria-label="Roamies Mobile Multi-Process Architecture Diagram">
+  <defs>
+    <linearGradient id="archBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1116" />
+      <stop offset="100%" stop-color="#070A0D" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="260" rx="18" fill="url(#archBg)" stroke="#2DD4BF" stroke-opacity="0.25" stroke-width="1.5" />
+  <text x="32" y="38" fill="#F8FAFC" font-family="'Space Grotesk', system-ui, sans-serif" font-size="20" font-weight="700">Multi-Process Architecture &amp; AI Pipeline</text>
+
+  <!-- Node 1: Liquid Glass Panel + Room -->
+  <g transform="translate(32, 62)">
+    <rect x="4" y="4" width="248" height="162" rx="14" fill="#030507" />
+    <rect width="248" height="162" rx="14" fill="#111A22" stroke="#2DD4BF" stroke-width="1.8" />
+    <text x="18" y="30" fill="#2DD4BF" font-family="'JetBrains Mono', monospace" font-size="11.5" font-weight="700">MAIN PROCESS • UI</text>
+    <text x="18" y="56" fill="#F8FAFC" font-family="'Space Grotesk', sans-serif" font-size="16" font-weight="700">Control Panel + Room</text>
+    <text x="18" y="82" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• 6 Liquid Glass Sections</text>
+    <text x="18" y="102" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• Encrypted KeyStore</text>
+    <text x="18" y="122" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• Memories, Skills, Routines</text>
+    <text x="18" y="142" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• MediaStore Image Save/Share</text>
+  </g>
+
+  <!-- Arrow 1 -->
+  <path d="M 288 143 L 324 143" stroke="#2DD4BF" stroke-width="2.5" stroke-dasharray="5 4" />
+  <polygon points="322,137 334,143 322,149" fill="#2DD4BF" />
+
+  <!-- Node 2: Overlay Service -->
+  <g transform="translate(336, 62)">
+    <rect x="4" y="4" width="254" height="162" rx="14" fill="#030507" />
+    <rect width="254" height="162" rx="14" fill="#111A22" stroke="#22C55E" stroke-width="1.8" />
+    <text x="18" y="30" fill="#22C55E" font-family="'JetBrains Mono', monospace" font-size="11.5" font-weight="700">FOREGROUND SERVICE</text>
+    <text x="18" y="56" fill="#F8FAFC" font-family="'Space Grotesk', sans-serif" font-size="16" font-weight="700">RoamiesOverlayService</text>
+    <text x="18" y="82" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• LED Buddy + Fling Physics</text>
+    <text x="18" y="102" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• 2.5D Comic Cards &amp; Dock</text>
+    <text x="18" y="122" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• Fullscreen 5-Mode Cursor</text>
+    <text x="18" y="142" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• MediaProjection Single Frame</text>
+  </g>
+
+  <!-- Arrow 2 -->
+  <path d="M 598 143 L 634 143" stroke="#22C55E" stroke-width="2.5" />
+  <polygon points="632,137 644,143 632,149" fill="#22C55E" />
+
+  <!-- Node 3: AI + Speech + MCP -->
+  <g transform="translate(646, 62)">
+    <rect x="4" y="4" width="248" height="162" rx="14" fill="#030507" />
+    <rect width="248" height="162" rx="14" fill="#111A22" stroke="#2DD4BF" stroke-width="1.8" />
+    <text x="18" y="30" fill="#2DD4BF" font-family="'JetBrains Mono', monospace" font-size="11.5" font-weight="700">AI &amp; TOOLS ENGINE</text>
+    <text x="18" y="56" fill="#F8FAFC" font-family="'Space Grotesk', sans-serif" font-size="16" font-weight="700">Groq • Gemini • MCP</text>
+    <text x="18" y="82" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• Groq Thinking / Vision Loop</text>
+    <text x="18" y="102" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• Gemini AQ / AIza TTS &amp; Art</text>
+    <text x="18" y="122" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• Whisper Flow &amp; Android STT</text>
+    <text x="18" y="142" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">• HTTP/SSE MCP Tool Discovery</text>
+  </g>
+
+  <!-- Arrow 3 -->
+  <path d="M 902 143 L 938 143" stroke="#22C55E" stroke-width="2.5" stroke-dasharray="5 4" />
+  <polygon points="936,137 948,143 936,149" fill="#22C55E" />
+
+  <!-- Node 4: Isolated :accessibility Process -->
+  <g transform="translate(950, 62)">
+    <rect x="4" y="4" width="218" height="162" rx="14" fill="#030507" />
+    <rect width="218" height="162" rx="14" fill="#0E221D" stroke="#22C55E" stroke-width="2" />
+    <text x="16" y="30" fill="#86EFAC" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">ISOLATED :accessibility</text>
+    <text x="16" y="56" fill="#F8FAFC" font-family="'Space Grotesk', sans-serif" font-size="15.5" font-weight="700">Autonomous Hands</text>
+    <text x="16" y="82" fill="#CBD5E1" font-family="'Inter', sans-serif" font-size="12">• Survives App Close</text>
+    <text x="16" y="102" fill="#CBD5E1" font-family="'Inter', sans-serif" font-size="12">• Synchronous IPC Bridge</text>
+    <text x="16" y="122" fill="#CBD5E1" font-family="'Inter', sans-serif" font-size="12">• Tap, Swipe, Type, Back</text>
+    <text x="16" y="142" fill="#CBD5E1" font-family="'Inter', sans-serif" font-size="12">• Live UI Tree Inspector</text>
+  </g>
+</svg>

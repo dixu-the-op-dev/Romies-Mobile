@@ -1,0 +1,81 @@
+name: Build & Release Romies.apk
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-test-release:
+    name: Test & Build Romies.apk
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare Signing Keystore & Secrets Template
+        run: |
+          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+          chmod +x gradlew || true
+
+      - name: Run Unit & Robolectric Tests
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Assemble Debug APK
+        run: ./gradlew :app:assembleDebug
+
+      - name: Package Romies.apk
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Romies.apk
+          ls -lh dist/Romies.apk
+
+      - name: Upload Romies.apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Romies.apk
+          path: dist/Romies.apk
+          if-no-files-found: error
+
+      - name: Publish Romies.apk to GitHub Releases
+        if: github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Roamies Mobile {0}', github.ref_name) || 'Roamies Mobile (Latest Build)' }}
+          make_latest: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'true' }}
+          generate_release_notes: true
+          body: |
+            ### Roamies Mobile — Native Android APK
+            Download **`Romies.apk`** below and install it on Android 8.0+ (SDK 26+).
+
+            **Highlights**
+            - Background-free 2D LED-matrix & 60 FPS dot-sphere buddies with drop shadows & fling physics
+            - 5-Mode Green/Black/White autonomous cursor (`POINTER`, `SCROLL_DRAG`, `TYPE_TEXT`, `THINKING_SCAN`, `HIGHLIGHT_RING`)
+            - 2.5D Comic floating cards, Whisper Flow voice pill & Liquid Glass Control Panel
+            - Multi-provider AI (Groq + Gemini `AQ...`/`AIza...` TTS & Image Gen) + isolated `:accessibility` process
+          files: dist/Romies.apk

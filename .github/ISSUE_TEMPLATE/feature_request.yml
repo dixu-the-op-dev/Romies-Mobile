@@ -1,0 +1,28 @@
+name: Feature Request
+description: Suggest a new buddy skin, gesture, cursor mode, or AI/MCP integration for Roamies Mobile
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to level up **Roamies Mobile**? Describe the companion behavior or UI flow below.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Feature Category
+      options:
+        - Buddy Character / LED Animation
+        - Overlay Gesture / 2.5D Comic Card
+        - Autonomous Hands / Cursor Mode
+        - AI Model / Voice / MCP Tool
+        - Liquid Glass Panel UI
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Feature Description
+      description: What should it do and how should it look or behave?
+    validations:
+      required: true

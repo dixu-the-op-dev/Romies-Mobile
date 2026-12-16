@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="Roamies Mobile 6 Gesture Controls and 5 Cursor Modes">
+  <defs>
+    <linearGradient id="panelBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D161C" />
+      <stop offset="100%" stop-color="#080B0F" />
+    </linearGradient>
+    <linearGradient id="cardSurface" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#142028" />
+      <stop offset="100%" stop-color="#0D141A" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="360" rx="20" fill="url(#panelBg)" stroke="#2DD4BF" stroke-opacity="0.25" stroke-width="1.5" />
+  <text x="36" y="42" fill="#F8FAFC" font-family="'Space Grotesk', 'Outfit', system-ui, sans-serif" font-size="22" font-weight="700">Gesture-Only Controls &amp; 5-Mode Green/Black/White Cursor</text>
+  <text x="36" y="64" fill="#94A3B8" font-family="'Inter', system-ui, sans-serif" font-size="13.5">Zero cluttered action bars — interact directly with the floating buddy across any app.</text>
+
+  <!-- 6 Gesture Comic Cards (2 rows x 3 cols) -->
+  <!-- Card 1 -->
+  <g transform="translate(36, 86)">
+    <rect x="4" y="4" width="234" height="108" rx="14" fill="#040609" />
+    <rect width="234" height="108" rx="14" fill="url(#cardSurface)" stroke="#2DD4BF" stroke-width="1.8" />
+    <text x="16" y="28" fill="#2DD4BF" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">01 • 1x TAP (&lt;250ms)</text>
+    <text x="16" y="54" fill="#F8FAFC" font-family="'Space Grotesk', sans-serif" font-size="17" font-weight="700">Voice Talk</text>
+    <text x="16" y="76" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">Outward mint LED ripples +</text>
+    <text x="16" y="93" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">Whisper Flow live pill</text>
+  </g>
+
+  <!-- Card 2 -->
+  <g transform="translate(290, 86)">
+    <rect x="4" y="4" width="234" height="108" rx="14" fill="#040609" />
+    <rect width="234" height="108" rx="14" fill="url(#cardSurface)" stroke="#2DD4BF" stroke-width="1.8" />
+    <text x="16" y="28" fill="#2DD4BF" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">02 • 2x TAP (&lt;280ms)</text>
+    <text x="16" y="54" fill="#F8FAFC" font-family="'Space Grotesk', sans-serif" font-size="17" font-weight="700">Ask Screen</text>
+    <text x="16" y="76" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">Cyan scan-line sweep +</text>
+    <text x="16" y="93" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">MediaProjection vision</text>
+  </g>
+
+  <!-- Card 3 -->
+  <g transform="translate(544, 86)">
+    <rect x="4" y="4" width="234" height="108" rx="14" fill="#040609" />
+    <rect width="234" height="108" rx="14" fill="url(#cardSurface)" stroke="#22C55E" stroke-width="1.8" />
+    <text x="16" y="28" fill="#22C55E" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">03 • 3.0s STATIC HOLD</text>
+    <text x="16" y="54" fill="#F8FAFC" font-family="'Space Grotesk', sans-serif" font-size="17" font-weight="700">Type Input Bar</text>
+    <text x="16" y="76" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">360° mint progress ring</text>
+    <text x="16" y="93" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">unlocks floating text prompt</text>
+  </g>
+
+  <!-- Card 4 -->
+  <g transform="translate(36, 214)">
+    <rect x="4" y="4" width="234" height="108" rx="14" fill="#040609" />
+    <rect width="234" height="108" rx="14" fill="url(#cardSurface)" stroke="#F59E0B" stroke-opacity="0.85" stroke-width="1.8" />
+    <text x="16" y="28" fill="#FBBF24" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">04 • DRAG TO BOTTOM</text>
+    <text x="16" y="54" fill="#F8FAFC" font-family="'Space Grotesk', sans-serif" font-size="17" font-weight="700">Snooze 5 Minutes</text>
+    <text x="16" y="76" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">Sleepy pixel eyes + amber</text>
+    <text x="16" y="93" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">drop zone dismissal</text>
+  </g>
+
+  <!-- Card 5 -->
+  <g transform="translate(290, 214)">
+    <rect x="4" y="4" width="234" height="108" rx="14" fill="#040609" />
+    <rect width="234" height="108" rx="14" fill="url(#cardSurface)" stroke="#2DD4BF" stroke-width="1.8" />
+    <text x="16" y="28" fill="#2DD4BF" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">05 • FLING ACROSS</text>
+    <text x="16" y="54" fill="#F8FAFC" font-family="'Space Grotesk', sans-serif" font-size="17" font-weight="700">Bounce &amp; Dizzy X X</text>
+    <text x="16" y="76" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">Edge bounce (0.74x) + mint</text>
+    <text x="16" y="93" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">droplet trail particles</text>
+  </g>
+
+  <!-- Card 6 -->
+  <g transform="translate(544, 214)">
+    <rect x="4" y="4" width="234" height="108" rx="14" fill="#040609" />
+    <rect width="234" height="108" rx="14" fill="url(#cardSurface)" stroke="#22C55E" stroke-width="1.8" />
+    <text x="16" y="28" fill="#22C55E" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">06 • 2x SHAKE PHONE</text>
+    <text x="16" y="54" fill="#F8FAFC" font-family="'Space Grotesk', sans-serif" font-size="17" font-weight="700">Instant Wake Burst</text>
+    <text x="16" y="76" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">Accelerometer wake (&lt;1.5s)</text>
+    <text x="16" y="93" fill="#94A3B8" font-family="'Inter', sans-serif" font-size="12">with mint particle pop</text>
+  </g>
+
+  <!-- Right Panel: 5 Cursor Modes -->
+  <g transform="translate(806, 86)">
+    <rect x="4" y="4" width="354" height="236" rx="16" fill="#040609" />
+    <rect width="354" height="236" rx="16" fill="#0E171E" stroke="#22C55E" stroke-width="2" />
+    <text x="20" y="30" fill="#22C55E" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">5-MODE AUTONOMOUS CURSOR</text>
+
+    <g transform="translate(20, 48)" font-family="'JetBrains Mono', monospace" font-size="12.5">
+      <circle cx="8" cy="10" r="6" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5" />
+      <text x="24" y="14" fill="#F8FAFC" font-weight="700">POINTER</text>
+      <text x="132" y="14" fill="#94A3B8">Glide + Tap Ripple</text>
+
+      <circle cx="8" cy="48" r="6" fill="#2DD4BF" stroke="#FFFFFF" stroke-width="1.5" />
+      <text x="24" y="52" fill="#F8FAFC" font-weight="700">SCROLL_DRAG</text>
+      <text x="132" y="52" fill="#94A3B8">4-Way Swipe Arrows</text>
+
+      <circle cx="8" cy="86" r="6" fill="#A7F3D0" stroke="#000000" stroke-width="1.5" />
+      <text x="24" y="90" fill="#F8FAFC" font-weight="700">TYPE_TEXT</text>
+      <text x="132" y="90" fill="#94A3B8">Blinking Text Caret</text>
+
+      <circle cx="8" cy="124" r="6" fill="#22C55E" stroke="#2DD4BF" stroke-width="1.5" />
+      <text x="24" y="128" fill="#F8FAFC" font-weight="700">THINKING_SCAN</text>
+      <text x="132" y="128" fill="#94A3B8">Orbiting HUD Reticle</text>
+
+      <circle cx="8" cy="162" r="6" fill="none" stroke="#22C55E" stroke-width="2.5" />
+      <text x="24" y="166" fill="#F8FAFC" font-weight="700">HIGHLIGHT_RING</text>
+      <text x="132" y="166" fill="#94A3B8">Target Halo + Badge</text>
+    </g>
+  </g>
+</svg>
