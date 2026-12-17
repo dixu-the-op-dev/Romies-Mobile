@@ -81,6 +81,8 @@ class LlmApiClient {
     screenshotJpegBytes: ByteArray? = null,
     accessibilityTreeSummary: String? = null,
     toolObservation: String? = null,
+    screenWidth: Int = 1080,
+    screenHeight: Int = 2400,
   ): Result<StructuredBuddyResponse> =
     withContext(Dispatchers.IO) {
       val provider = preferences.llmProvider
@@ -94,7 +96,16 @@ class LlmApiClient {
       }
 
       val systemPrompt =
-        buildSystemPrompt(preferences, memories, skills, mcpServers, accessibilityTreeSummary)
+        buildSystemPrompt(
+          prefs = preferences,
+          memories = memories,
+          skills = skills,
+          mcpServers = mcpServers,
+          accessibilitySummary = accessibilityTreeSummary,
+          userGoal = userPrompt,
+          screenWidth = screenWidth,
+          screenHeight = screenHeight,
+        )
       val effectivePrompt =
         if (toolObservation.isNullOrBlank()) userPrompt
         else "$userPrompt\n\n[Live Tool / Web / MCP Observation]\n$toolObservation\nNow synthesize the final answer concisely and return valid JSON."
@@ -595,6 +606,9 @@ class LlmApiClient {
     skills: List<SkillEntity>,
     mcpServers: List<McpServerEntity>,
     accessibilitySummary: String?,
+    userGoal: String,
+    screenWidth: Int,
+    screenHeight: Int,
   ): String {
     val memoryBlock =
       if (memories.isEmpty()) "None saved yet."
@@ -617,6 +631,14 @@ class LlmApiClient {
       if (isQwenVision) {
         "\nQwen Vision Coordinate Calibration: Output all x/y bounding centers strictly on the 0..1000 normalized grid (top-left 0,0 -> bottom-right 1000,1000)."
       } else ""
+
+    val commonSenseBlock =
+      AppUiCommonSense.buildCommonSenseContext(
+        accessibilitySummary = accessibilitySummary,
+        userGoal = userGoal,
+        screenWidth = screenWidth,
+        screenHeight = screenHeight,
+      )
 
     val uiTreeBlock =
       if (!accessibilitySummary.isNullOrBlank())
@@ -642,6 +664,8 @@ class LlmApiClient {
 
       Connected MCP Servers & Tools:
       $mcpBlock
+
+      $commonSenseBlock
       $uiTreeBlock
 
       Output a SINGLE valid JSON object (no markdown fences) matching:
@@ -679,17 +703,18 @@ class LlmApiClient {
         "reminderToSchedule": { "title": "Call Rahul", "delayMinutes": 20, "isRoutine": false, "routineLabel": "" },
         "skillToSave": { "name": "Export PDF", "instruction": "Open menu then tap Export." },
         "deviceActions": [
-          { "actionType": "tap" | "long_press" | "scroll" | "set_text" | "back" | "home" | "open_app" | "open_url", "targetLabel": "Search", "value": "", "x": 500, "y": 140 }
+          { "actionType": "tap" | "long_press" | "scroll" | "set_text" | "ime_enter" | "back" | "home" | "open_app" | "open_url", "targetLabel": "Search", "value": "", "x": 500, "y": 140 }
         ],
         "continueObserving": false
       }
 
       Rules:
-      - Understand English, Hindi, and Hinglish commands seamlessly (e.g., "YouTube खोलो और पहली वीडियो चलाओ/टैप करो" -> step 1: open_app("YouTube") with continueObserving=true; after YouTube opens and you see its screen UI tree, step 2: tap the first video card).
-      - MULTI-STEP SCREEN ACTIONS: If the user asks to open an app and then interact with something inside it (tap first video, search, message, click button) AND that app is NOT currently shown in the Accessibility UI Tree, emit ONLY `open_app` / `open_url` now and set `"continueObserving": true` so Roamies waits for the app to open and sends you the live UI tree next!
-      - When the target element IS visible in the Active Screen Accessibility UI Tree (shown with `@ [x, y]`), use those exact `x, y` coordinates and `targetLabel` in `"tap"` / `"set_text"` and set `"continueObserving": false` once the goal is finished.
+      - Understand English, Hindi, and Hinglish commands seamlessly (e.g., "YouTube खोलो और पहली वीडियो चलाओ/टैप करो", "ChatGPT kholo aur prompt likh ke send karo").
+      - MULTI-STEP SCREEN ACTIONS: If the user asks to open an app and then interact inside it (ChatGPT prompt + Send, YouTube search, WhatsApp message), AND that app is NOT yet the Active App Package, emit ONLY `open_app` / `open_url` with `"continueObserving": true`.
+      - LAYOUT & ORIENTATION SHIFTS: Never combine a layout-changing tap (such as Fullscreen on YouTube, Search button, or typing into a composer where Send appears afterward) with the subsequent tap in the same step! Set `"continueObserving": true` so you receive the fresh orientation (`LANDSCAPE` vs `PORTRAIT`) and updated UI tree next.
+      - When the target element IS visible in the Active Screen Accessibility UI Tree (shown with `@ [x, y]`), use those exact `x, y` coordinates and `targetLabel` in `"tap"` / `"set_text"` and set `"continueObserving": false` ONLY once the entire user goal is done.
       - If user says "clear screen" / "clear drawings", set clearScreen=true.
-      - If user asks to generate, draw, create, or edit an image, artwork, illustration, poster, or visual picture, set explainCard.cardType="generated_image" and put a rich, vivid descriptive prompt in "imagePrompt" (Gemini renders the image automatically).
+      - If user asks Roamies directly to generate/draw/create an image (and did NOT ask to open another app like ChatGPT/Gemini to do it), set explainCard.cardType="generated_image" and put a rich prompt in "imagePrompt".
       - If live info or webpage reading is needed and Web Search is enabled, set webSearchQuery or fetchPageUrl.
       - If an MCP tool matches the request, populate mcpToolCall.
       - Use "walkthrough" with 0..1000 coordinates to point at UI targets ("Show You How").

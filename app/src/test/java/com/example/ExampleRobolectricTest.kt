@@ -61,6 +61,8 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("panel_voice").performScrollToNode(hasTestTag("speech_input_mode_card"))
     composeTestRule.onNodeWithTag("speech_mode_android_flow").assertIsDisplayed()
     composeTestRule.onNodeWithTag("speech_mode_groq_whisper").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("panel_voice").performScrollToNode(hasTestTag("wake_word_card"))
+    composeTestRule.onNodeWithTag("wake_word_toggle").assertIsDisplayed()
     composeTestRule.onNodeWithTag("panel_voice").performScrollToNode(hasTestTag("gemini_speech_card"))
     composeTestRule.onNodeWithTag("test_gemini_image_button").performScrollTo().assertIsDisplayed()
 
@@ -68,8 +70,12 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("character_card_roamie_led").assertIsDisplayed()
     composeTestRule.onNodeWithTag("character_card_jarvis").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("panel_behavior").performScrollToNode(hasTestTag("gyroscopic_mode_card"))
+    composeTestRule.onNodeWithTag("gyro_mode_balanced").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("gyro_level_meter").assertIsDisplayed()
     composeTestRule.onNodeWithTag("panel_behavior").performScrollToNode(hasTestTag("buddy_size_card"))
     composeTestRule.onNodeWithTag("cursor_speed_slider").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("behavior_toggle_touch_through").performScrollTo().assertIsDisplayed()
 
     composeTestRule.onNodeWithTag("nav_general").performClick()
     composeTestRule.waitForIdle()

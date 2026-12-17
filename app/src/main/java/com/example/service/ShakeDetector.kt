@@ -5,12 +5,17 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import com.example.data.RuntimeOverlayBus
+import com.example.data.model.GyroscopicMode
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * Low-power accelerometer listener active only while the buddy is snoozed.
- * Detects 2 distinct shake peaks (>= 12.5 m/s^2 high-pass filtered delta, 250ms debounce)
- * within 1.5 seconds to wake the floating buddy immediately.
+ * Multi-sensor Gyroscope + Linear Acceleration + Accelerometer shake & tilt detector.
+ * - While snoozed (`wakeArmed = true`), senses wrist twists / angular impulses via Gyroscope
+ *   and linear acceleration shakes via Accelerometer/LinearAccel, firing `onDoubleShake` cleanly.
+ * - Also publishes throttled gyroscopic intensity & 2D tilt telemetry to RuntimeOverlayBus
+ *   so the Behavior panel can show live gyroscopic levels and the floating buddy subtly tilts.
  */
 class ShakeDetector(
   context: Context,
@@ -18,72 +23,207 @@ class ShakeDetector(
 ) : SensorEventListener {
 
   private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+  private val gyroscope: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+  private val linearAccel: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
   private val accelerometer: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
   private var isRegistered = false
+  private var wakeArmed = false
+  private var mode: GyroscopicMode = GyroscopicMode.BALANCED
+
   private val gravity = FloatArray(3)
   private var hasGravitySeed = false
   private var lastPeakTime = 0L
   private var firstPeakInWindowTime = 0L
+  private var lastTelemetryPushMs = 0L
+  private var smoothedLevel = 0f
+  private var latestTiltX = 0f
+  private var latestTiltY = 0f
 
+  fun hasGyroscope(): Boolean = gyroscope != null
+
+  fun setMode(newMode: GyroscopicMode) {
+    mode = newMode
+    if (isRegistered) {
+      // Re-apply sensor registration to match OFF vs Gyroscopic modes
+      val wasArmed = wakeArmed
+      stop()
+      if (wasArmed) start() else if (mode != GyroscopicMode.OFF) startParallaxOnly()
+    }
+  }
+
+  /**
+   * Starts active wake listening while snoozed (wakes buddy on gyroscopic flick or shake).
+   */
   fun start() {
-    if (isRegistered || accelerometer == null) return
+    wakeArmed = true
+    registerSensors()
+  }
+
+  /**
+   * Starts lightweight gyroscopic telemetry/tilt monitoring while buddy or panel is visible.
+   */
+  fun startParallaxOnly() {
+    if (mode == GyroscopicMode.OFF) {
+      if (!wakeArmed) stop()
+      return
+    }
+    registerSensors()
+  }
+
+  fun stopWakeListening() {
+    wakeArmed = false
+    firstPeakInWindowTime = 0L
+    lastPeakTime = 0L
+    if (mode == GyroscopicMode.OFF) {
+      stop()
+    }
+  }
+
+  private fun registerSensors() {
+    if (isRegistered) return
     hasGravitySeed = false
     lastPeakTime = 0L
     firstPeakInWindowTime = 0L
-    sensorManager.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_GAME)
-    isRegistered = true
+    val delay = SensorManager.SENSOR_DELAY_GAME
+    if (mode != GyroscopicMode.OFF && gyroscope != null) {
+      sensorManager.registerListener(this, gyroscope, delay)
+    }
+    if (linearAccel != null) {
+      sensorManager.registerListener(this, linearAccel, delay)
+    }
+    if (accelerometer != null) {
+      sensorManager.registerListener(this, accelerometer, delay)
+    }
+    isRegistered = gyroscope != null || linearAccel != null || accelerometer != null
   }
 
   fun stop() {
+    wakeArmed = false
     if (!isRegistered) return
     sensorManager.unregisterListener(this)
     isRegistered = false
+    smoothedLevel = 0f
+    latestTiltX = 0f
+    latestTiltY = 0f
+    RuntimeOverlayBus.setGyroTelemetry(0f, 0f, 0f)
   }
 
   override fun onSensorChanged(event: SensorEvent) {
     val x = event.values[0]
     val y = event.values[1]
     val z = event.values[2]
+    val now = System.currentTimeMillis()
 
-    if (!hasGravitySeed) {
-      gravity[0] = x
-      gravity[1] = y
-      gravity[2] = z
-      hasGravitySeed = true
-      return
-    }
+    when (event.sensor.type) {
+      Sensor.TYPE_GYROSCOPE -> {
+        if (mode == GyroscopicMode.OFF) return
+        val omega = sqrt(x * x + y * y + z * z)
+        val norm = (omega / mode.singleFlickRadS.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        smoothedLevel = (smoothedLevel * 0.65f + norm * 0.35f).coerceIn(0f, 1f)
+        latestTiltX = (latestTiltX * 0.80f + (y / 3.5f).coerceIn(-1f, 1f) * 0.20f)
+        latestTiltY = (latestTiltY * 0.80f + (x / 3.5f).coerceIn(-1f, 1f) * 0.20f)
+        pushTelemetryThrottled(now)
 
-    val alpha = 0.8f
-    gravity[0] = alpha * gravity[0] + (1f - alpha) * x
-    gravity[1] = alpha * gravity[1] + (1f - alpha) * y
-    gravity[2] = alpha * gravity[2] + (1f - alpha) * z
+        if (wakeArmed) {
+          if (omega >= mode.singleFlickRadS && now - lastPeakTime >= SINGLE_FLICK_COOLDOWN_MS) {
+            triggerWake(now)
+          } else if (omega >= mode.gyroThresholdRadS) {
+            registerPeakAndMaybeWake(now)
+          }
+        }
+      }
 
-    val lx = x - gravity[0]
-    val ly = y - gravity[1]
-    val lz = z - gravity[2]
-    val deltaMag = sqrt(lx * lx + ly * ly + lz * lz)
+      Sensor.TYPE_LINEAR_ACCELERATION -> {
+        val mag = sqrt(x * x + y * y + z * z)
+        if (gyroscope == null || mode == GyroscopicMode.OFF) {
+          val norm = (mag / (mode.accelThresholdMps2 * 1.6f)).coerceIn(0f, 1f)
+          smoothedLevel = (smoothedLevel * 0.65f + norm * 0.35f).coerceIn(0f, 1f)
+          pushTelemetryThrottled(now)
+        }
+        if (wakeArmed) {
+          if (mag >= mode.accelThresholdMps2 * 1.95f && now - lastPeakTime >= SINGLE_FLICK_COOLDOWN_MS) {
+            triggerWake(now)
+          } else if (mag >= mode.accelThresholdMps2) {
+            registerPeakAndMaybeWake(now)
+          }
+        }
+      }
 
-    if (deltaMag >= SHAKE_THRESHOLD_MPS2) {
-      val now = System.currentTimeMillis()
-      if (now - lastPeakTime >= PEAK_DEBOUNCE_MS) {
-        lastPeakTime = now
-        if (firstPeakInWindowTime == 0L || now - firstPeakInWindowTime > DOUBLE_SHAKE_WINDOW_MS) {
-          firstPeakInWindowTime = now
-        } else {
-          // 2nd distinct shake peak within 1.5s
-          firstPeakInWindowTime = 0L
-          onDoubleShake()
+      Sensor.TYPE_ACCELEROMETER -> {
+        if (!hasGravitySeed) {
+          gravity[0] = x
+          gravity[1] = y
+          gravity[2] = z
+          hasGravitySeed = true
+          return
+        }
+        val alpha = 0.88f
+        gravity[0] = alpha * gravity[0] + (1f - alpha) * x
+        gravity[1] = alpha * gravity[1] + (1f - alpha) * y
+        gravity[2] = alpha * gravity[2] + (1f - alpha) * z
+
+        // Subtle gravity tilt when gyroscope is absent or steady
+        if (gyroscope == null && mode != GyroscopicMode.OFF) {
+          latestTiltX = (-gravity[0] / 9.81f).coerceIn(-1f, 1f)
+          latestTiltY = ((gravity[1] - 4.5f) / 9.81f).coerceIn(-1f, 1f)
+        }
+
+        val lx = x - gravity[0]
+        val ly = y - gravity[1]
+        val lz = z - gravity[2]
+        val deltaMag = sqrt(lx * lx + ly * ly + lz * lz)
+
+        if (gyroscope == null && linearAccel == null) {
+          val norm = (deltaMag / (mode.accelThresholdMps2 * 1.6f)).coerceIn(0f, 1f)
+          smoothedLevel = (smoothedLevel * 0.65f + norm * 0.35f).coerceIn(0f, 1f)
+          pushTelemetryThrottled(now)
+        }
+
+        if (wakeArmed && linearAccel == null) {
+          if (deltaMag >= mode.accelThresholdMps2 * 1.95f && now - lastPeakTime >= SINGLE_FLICK_COOLDOWN_MS) {
+            triggerWake(now)
+          } else if (deltaMag >= mode.accelThresholdMps2) {
+            registerPeakAndMaybeWake(now)
+          }
+        } else if (abs(smoothedLevel) > 0.01f && now - lastTelemetryPushMs > 60L) {
+          // Decay level gently when stationary
+          smoothedLevel *= 0.90f
+          pushTelemetryThrottled(now)
         }
       }
     }
   }
 
+  private fun pushTelemetryThrottled(now: Long) {
+    if (now - lastTelemetryPushMs >= 32L) {
+      lastTelemetryPushMs = now
+      RuntimeOverlayBus.setGyroTelemetry(smoothedLevel, latestTiltX, latestTiltY)
+    }
+  }
+
+  private fun registerPeakAndMaybeWake(now: Long) {
+    if (now - lastPeakTime < PEAK_DEBOUNCE_MS) return
+    lastPeakTime = now
+    if (firstPeakInWindowTime == 0L || now - firstPeakInWindowTime > DOUBLE_SHAKE_WINDOW_MS) {
+      firstPeakInWindowTime = now
+    } else {
+      triggerWake(now)
+    }
+  }
+
+  private fun triggerWake(now: Long) {
+    firstPeakInWindowTime = 0L
+    lastPeakTime = now
+    wakeArmed = false
+    onDoubleShake()
+  }
+
   override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
   companion object {
-    private const val SHAKE_THRESHOLD_MPS2 = 12.5f
-    private const val PEAK_DEBOUNCE_MS = 250L
-    private const val DOUBLE_SHAKE_WINDOW_MS = 1500L
+    private const val PEAK_DEBOUNCE_MS = 140L
+    private const val SINGLE_FLICK_COOLDOWN_MS = 350L
+    private const val DOUBLE_SHAKE_WINDOW_MS = 1650L
   }
 }

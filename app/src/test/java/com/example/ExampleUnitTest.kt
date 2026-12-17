@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ai.AppUiCommonSense
 import com.example.ai.GeminiApiClient
 import com.example.ai.GeneratedImageResult
 import com.example.ai.LlmApiClient
@@ -12,15 +13,18 @@ import com.example.data.model.CompanionCharacter
 import com.example.data.model.CursorMode
 import com.example.data.model.ExplainCardContent
 import com.example.data.model.GeminiTtsVoice
+import com.example.data.model.GyroscopicMode
 import com.example.data.model.LlmProvider
 import com.example.data.model.SpeechInputMode
 import com.example.data.model.StructuredBuddyResponse
 import com.example.data.model.ToolUseAnimation
 import com.example.data.model.VoiceOutputMode
 import com.example.service.AccessibilityHealth
+import com.example.voice.WakeWordMatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,6 +49,85 @@ class ExampleUnitTest {
     assertEquals(4, ToolUseAnimation.entries.size)
     assertEquals(5, CursorMode.entries.size)
     assertEquals(1.0f, RoamiesPreferences().cursorSpeed, 0.001f)
+    assertEquals(4, GyroscopicMode.entries.size)
+    assertEquals(GyroscopicMode.BALANCED, GyroscopicMode.fromId(null))
+    assertEquals(GyroscopicMode.BALANCED, RoamiesPreferences().gyroscopicMode)
+    assertTrue(RoamiesPreferences().wakeWordEnabled)
+    assertFalse(RoamiesPreferences().buddyTouchThrough)
+  }
+
+  @Test
+  fun appUiCommonSense_providesPlaybooksForYouTubeOrientationAndChatGptWorkflows() {
+    val ytLandscape =
+      "Screen Orientation: LANDSCAPE (2400x1080)\nActive App Package: com.google.android.youtube\n- \"Player\" (clickable) @ [500, 500]"
+    assertEquals("com.google.android.youtube", AppUiCommonSense.extractActivePackage(ytLandscape))
+    val ytContext =
+      AppUiCommonSense.buildCommonSenseContext(
+        accessibilitySummary = ytLandscape,
+        userGoal = "full screen a paused half screen video and then play it",
+        screenWidth = 2400,
+        screenHeight = 1080,
+      )
+    assertTrue(ytContext.contains("LANDSCAPE / HORIZONTAL"))
+    assertTrue(ytContext.contains("YouTube UI Rules"))
+    assertTrue(ytContext.contains("NEVER batch Fullscreen + Play in the same step"))
+
+    val chatGptContext =
+      AppUiCommonSense.buildCommonSenseContext(
+        accessibilitySummary = "Active App Package: com.openai.chatgpt\n- \"Message\" (editable) @ [420, 920]",
+        userGoal = "open chatgpt and ask him to create a image for top 10 new video ideas",
+        screenWidth = 1080,
+        screenHeight = 2400,
+      )
+    assertTrue(chatGptContext.contains("AI Chat App UI Rules"))
+    assertTrue(chatGptContext.contains("continueObserving"))
+    assertTrue(chatGptContext.contains("Universal Common-Sense Rules"))
+  }
+
+  @Test
+  fun wakeWordMatcher_recognizesAllCompanionsAndAiModels() {
+    val romie = WakeWordMatcher.match("Hey Romie")
+    assertNotNull(romie)
+    assertEquals(CompanionCharacter.ROAMIE_LED, romie?.characterMatch)
+
+    val romy = WakeWordMatcher.match("hey romy open youtube")
+    assertNotNull(romy)
+    assertEquals(CompanionCharacter.ROAMIE_LED, romy?.characterMatch)
+    assertEquals("open youtube", romy?.trailingCommand)
+
+    val jarvis = WakeWordMatcher.match("Hey Jarvis, what is on my screen")
+    assertNotNull(jarvis)
+    assertEquals(CompanionCharacter.JARVIS, jarvis?.characterMatch)
+    assertEquals("what is on my screen", jarvis?.trailingCommand)
+
+    val glay = WakeWordMatcher.match("Hey Glay")
+    assertNotNull(glay)
+    assertEquals(CompanionCharacter.GLAYOS, glay?.characterMatch)
+
+    val ultren = WakeWordMatcher.match("Hey Ultren")
+    assertNotNull(ultren)
+    assertEquals(CompanionCharacter.ULTREN, ultren?.characterMatch)
+
+    val ultron = WakeWordMatcher.match("Hey Ultron play music")
+    assertNotNull(ultron)
+    assertEquals(CompanionCharacter.ULTREN, ultron?.characterMatch)
+    assertEquals("play music", ultron?.trailingCommand)
+
+    assertEquals(CompanionCharacter.SARAH, WakeWordMatcher.match("Ok Sarah")?.characterMatch)
+    assertEquals(CompanionCharacter.ADRIAN, WakeWordMatcher.match("Hi Adrian")?.characterMatch)
+    assertEquals(CompanionCharacter.RITA_X, WakeWordMatcher.match("Hey Rita")?.characterMatch)
+    assertEquals(CompanionCharacter.ANIME_GIRL, WakeWordMatcher.match("Hey Anime Girl")?.characterMatch)
+
+    assertEquals(LlmProvider.GEMINI, WakeWordMatcher.match("Hey Gemini")?.providerMatch)
+    assertEquals(LlmProvider.GROQ, WakeWordMatcher.match("Hey Groq")?.providerMatch)
+    assertEquals(LlmProvider.GROK_XAI, WakeWordMatcher.match("Hey Grok")?.providerMatch)
+    assertEquals(LlmProvider.ANTHROPIC, WakeWordMatcher.match("Hey Claude")?.providerMatch)
+    assertEquals(LlmProvider.OPENAI, WakeWordMatcher.match("Hey ChatGPT")?.providerMatch)
+    assertEquals(LlmProvider.CUSTOM, WakeWordMatcher.match("Hey Ollama")?.providerMatch)
+
+    // Ensure everyday speech without wake trigger does not false-wake
+    assertNull(WakeWordMatcher.match("hello world what is the weather today"))
+    assertNull(WakeWordMatcher.match("play some ultra bass music"))
   }
 
   @Test
@@ -114,6 +197,12 @@ class ExampleUnitTest {
     RuntimeOverlayBus.clearCursor()
     assertFalse(RuntimeOverlayBus.cursorState.value.visible)
     assertTrue(RuntimeOverlayBus.flingParticles.value.isEmpty())
+
+    RuntimeOverlayBus.setGyroTelemetry(1.8f, -2.5f, 3.0f)
+    assertEquals(1.0f, RuntimeOverlayBus.gyroLevel.value, 0.001f)
+    assertEquals(-1.0f, RuntimeOverlayBus.gyroTiltX.value, 0.001f)
+    assertEquals(1.0f, RuntimeOverlayBus.gyroTiltY.value, 0.001f)
+    RuntimeOverlayBus.setGyroTelemetry(0f, 0f, 0f)
 
     assertFalse(AccessibilityHealth(enabledInSettings = false, connected = false).isMalfunctioning)
     assertFalse(AccessibilityHealth(enabledInSettings = true, connected = true).isMalfunctioning)

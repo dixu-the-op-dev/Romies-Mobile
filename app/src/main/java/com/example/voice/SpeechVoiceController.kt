@@ -74,6 +74,19 @@ class SpeechVoiceController(
   private var whisperRecordJob: Job? = null
   private var commitTimeoutJob: Job? = null
 
+  // Continuous Wake-Word detection state
+  private var wakeSessionId = 0L
+  private var wakeEnabled = false
+  private var wakeMode: SpeechInputMode = SpeechInputMode.ANDROID_FLOW
+  private var wakeGroqKey: String = ""
+  private var wakeCallback: ((WakeWordMatch) -> Unit)? = null
+  private var wakeRecognizer: SpeechRecognizer? = null
+  private var wakeLoopJob: Job? = null
+  private var wakePartialCommitJob: Job? = null
+  private var lastWakeTranscript: String = ""
+  private var wakeCommittedForUtterance = false
+  private var lastWakeTriggerAtMs = 0L
+
   private val httpClient =
     OkHttpClient.Builder()
       .connectTimeout(15, TimeUnit.SECONDS)
@@ -128,6 +141,7 @@ class SpeechVoiceController(
     }
 
     stopSpeaking()
+    stopWakeWordDetection()
     cancelActiveJobsOnly()
 
     val sessionId = ++listeningSessionId
@@ -498,6 +512,343 @@ class SpeechVoiceController(
     if (sessionId > 0) Unit
   }
 
+  fun isSpeakingNow(): Boolean =
+    speakingPulseJob?.isActive == true || mediaPlayer?.isPlaying == true || tts?.isSpeaking == true
+
+  fun startWakeWordDetection(
+    mode: SpeechInputMode,
+    groqApiKey: String,
+    onWakeDetected: (WakeWordMatch) -> Unit,
+  ) {
+    if (!hasMicPermission()) {
+      stopWakeWordDetection()
+      return
+    }
+    if (wakeEnabled && wakeMode == mode && wakeGroqKey == groqApiKey && (wakeLoopJob?.isActive == true || wakeRecognizer != null)) {
+      wakeCallback = onWakeDetected
+      return
+    }
+
+    stopWakeWordDetection()
+    wakeEnabled = true
+    wakeMode = mode
+    wakeGroqKey = groqApiKey
+    wakeCallback = onWakeDetected
+    val sessionId = ++wakeSessionId
+    RuntimeOverlayBus.setWakeWordActive(true)
+
+    wakeLoopJob =
+      scope.launch {
+        delay(220L)
+        if (!wakeEnabled || sessionId != wakeSessionId) return@launch
+        while (wakeEnabled && sessionId == wakeSessionId && (isSpeakingNow() || activeResultCallback != null)) {
+          delay(250L)
+        }
+        if (!wakeEnabled || sessionId != wakeSessionId) return@launch
+
+        when (mode) {
+          SpeechInputMode.GROQ_WHISPER -> {
+            if (groqApiKey.isNotBlank()) {
+              runGroqWhisperWakeVadLoop(sessionId, groqApiKey)
+            } else if (SpeechRecognizer.isRecognitionAvailable(appContext)) {
+              startAndroidWakeRecognizer(sessionId, groqApiKey)
+            } else {
+              RuntimeOverlayBus.setWakeWordActive(false)
+            }
+          }
+          SpeechInputMode.ANDROID_FLOW -> {
+            if (SpeechRecognizer.isRecognitionAvailable(appContext)) {
+              startAndroidWakeRecognizer(sessionId, groqApiKey)
+            } else if (groqApiKey.isNotBlank()) {
+              runGroqWhisperWakeVadLoop(sessionId, groqApiKey)
+            } else {
+              RuntimeOverlayBus.setWakeWordActive(false)
+            }
+          }
+        }
+      }
+  }
+
+  fun stopWakeWordDetection() {
+    wakeEnabled = false
+    wakeSessionId++
+    wakeCallback = null
+    wakeLoopJob?.cancel()
+    wakeLoopJob = null
+    wakePartialCommitJob?.cancel()
+    wakePartialCommitJob = null
+    lastWakeTranscript = ""
+    wakeCommittedForUtterance = false
+    RuntimeOverlayBus.setWakeWordActive(false)
+    mainHandler.post {
+      try {
+        wakeRecognizer?.cancel()
+        wakeRecognizer?.destroy()
+      } catch (_: Exception) {}
+      wakeRecognizer = null
+    }
+  }
+
+  private fun startAndroidWakeRecognizer(sessionId: Long, groqApiKey: String) {
+    mainHandler.post {
+      if (!wakeEnabled || sessionId != wakeSessionId) return@post
+      if (isSpeakingNow() || activeResultCallback != null) {
+        scheduleWakeRestart(sessionId, groqApiKey, delayMs = 500L)
+        return@post
+      }
+      try {
+        wakeRecognizer?.destroy()
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(appContext)
+        wakeRecognizer = recognizer
+        lastWakeTranscript = ""
+        wakeCommittedForUtterance = false
+        wakePartialCommitJob?.cancel()
+
+        recognizer.setRecognitionListener(
+          object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+
+            override fun onPartialResults(partialResults: Bundle?) {
+              if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) return
+              val matches =
+                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+              val bestText = matches.firstOrNull()?.trim().orEmpty()
+              if (bestText.isNotEmpty()) {
+                lastWakeTranscript = bestText
+              }
+              val matched =
+                matches.firstNotNullOfOrNull { WakeWordMatcher.match(it) } ?: return
+
+              // Wait briefly (850ms) so trailing commands like "Hey Jarvis open YouTube" finish capturing
+              wakePartialCommitJob?.cancel()
+              wakePartialCommitJob =
+                scope.launch {
+                  delay(850L)
+                  if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) return@launch
+                  val finalMatch = WakeWordMatcher.match(lastWakeTranscript) ?: matched
+                  commitWakeWordMatch(sessionId, finalMatch)
+                }
+            }
+
+            override fun onResults(results: Bundle?) {
+              if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) return
+              wakePartialCommitJob?.cancel()
+              val matches =
+                results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+              val matched =
+                matches.firstNotNullOfOrNull { WakeWordMatcher.match(it) }
+                  ?: WakeWordMatcher.match(lastWakeTranscript)
+              if (matched != null) {
+                commitWakeWordMatch(sessionId, matched)
+              } else {
+                scheduleWakeRestart(sessionId, groqApiKey, delayMs = 360L)
+              }
+            }
+
+            override fun onError(error: Int) {
+              if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) return
+              wakePartialCommitJob?.cancel()
+              val partialMatch = WakeWordMatcher.match(lastWakeTranscript)
+              if (partialMatch != null) {
+                commitWakeWordMatch(sessionId, partialMatch)
+                return
+              }
+              if (
+                groqApiKey.isNotBlank() &&
+                  (error == SpeechRecognizer.ERROR_NETWORK ||
+                    error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                    error == SpeechRecognizer.ERROR_SERVER)
+              ) {
+                try {
+                  wakeRecognizer?.destroy()
+                  wakeRecognizer = null
+                } catch (_: Exception) {}
+                wakeLoopJob = scope.launch { runGroqWhisperWakeVadLoop(sessionId, groqApiKey) }
+                return
+              }
+              val backoff =
+                when (error) {
+                  SpeechRecognizer.ERROR_NO_MATCH,
+                  SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 380L
+                  SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+                  SpeechRecognizer.ERROR_CLIENT -> 950L
+                  SpeechRecognizer.ERROR_AUDIO -> 1500L
+                  else -> 1200L
+                }
+              scheduleWakeRestart(sessionId, groqApiKey, delayMs = backoff)
+            }
+
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+          }
+        )
+
+        val intent =
+          Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
+            putExtra(
+              RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+              RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 4)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1700L)
+            putExtra(
+              RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+              1100L,
+            )
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1000L)
+          }
+        recognizer.startListening(intent)
+      } catch (_: Exception) {
+        if (groqApiKey.isNotBlank()) {
+          wakeLoopJob = scope.launch { runGroqWhisperWakeVadLoop(sessionId, groqApiKey) }
+        } else {
+          scheduleWakeRestart(sessionId, groqApiKey, delayMs = 1500L)
+        }
+      }
+    }
+  }
+
+  private fun scheduleWakeRestart(sessionId: Long, groqApiKey: String, delayMs: Long) {
+    wakeLoopJob?.cancel()
+    wakeLoopJob =
+      scope.launch {
+        delay(delayMs)
+        if (!wakeEnabled || sessionId != wakeSessionId) return@launch
+        while (wakeEnabled && sessionId == wakeSessionId && (isSpeakingNow() || activeResultCallback != null)) {
+          delay(300L)
+        }
+        if (wakeEnabled && sessionId == wakeSessionId) {
+          startAndroidWakeRecognizer(sessionId, groqApiKey)
+        }
+      }
+  }
+
+  private fun commitWakeWordMatch(sessionId: Long, match: WakeWordMatch) {
+    mainHandler.post {
+      if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) return@post
+      val now = System.currentTimeMillis()
+      if (now - lastWakeTriggerAtMs < 1400L) {
+        scheduleWakeRestart(sessionId, wakeGroqKey, delayMs = 450L)
+        return@post
+      }
+      lastWakeTriggerAtMs = now
+      wakeCommittedForUtterance = true
+      val cb = wakeCallback
+      stopWakeWordDetection()
+      cb?.invoke(match)
+    }
+  }
+
+  @SuppressLint("MissingPermission")
+  private suspend fun runGroqWhisperWakeVadLoop(sessionId: Long, groqApiKey: String) {
+    withContext(Dispatchers.IO) {
+      val sampleRate = 16000
+      val minBuf =
+        AudioRecord.getMinBufferSize(
+          sampleRate,
+          AudioFormat.CHANNEL_IN_MONO,
+          AudioFormat.ENCODING_PCM_16BIT,
+        ).coerceAtLeast(3200)
+
+      while (isActive && wakeEnabled && sessionId == wakeSessionId) {
+        if (isSpeakingNow() || activeResultCallback != null) {
+          delay(350L)
+          continue
+        }
+        var recorder: AudioRecord? = null
+        try {
+          recorder =
+            AudioRecord(
+              MediaRecorder.AudioSource.VOICE_RECOGNITION,
+              sampleRate,
+              AudioFormat.CHANNEL_IN_MONO,
+              AudioFormat.ENCODING_PCM_16BIT,
+              minBuf * 2,
+            )
+          if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            recorder =
+              AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                minBuf * 2,
+              )
+          }
+          if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            delay(1500L)
+            continue
+          }
+
+          recorder.startRecording()
+          val shortBuf = ShortArray(minBuf / 2)
+          val pcmOut = ByteArrayOutputStream()
+          var speechStarted = false
+          var speechStartMs = 0L
+          var lastVoiceMs = 0L
+
+          while (isActive && wakeEnabled && sessionId == wakeSessionId && !isSpeakingNow() && activeResultCallback == null) {
+            val read = recorder.read(shortBuf, 0, shortBuf.size)
+            if (read <= 0) continue
+            var sumSq = 0.0
+            for (i in 0 until read) {
+              val s = shortBuf[i]
+              sumSq += s.toDouble() * s.toDouble()
+            }
+            val rms = sqrt(sumSq / read) / 32768.0
+            val now = System.currentTimeMillis()
+            if (rms > 0.024) {
+              if (!speechStarted) {
+                speechStarted = true
+                speechStartMs = now
+              }
+              lastVoiceMs = now
+            }
+            if (speechStarted) {
+              val byteBuf = ByteBuffer.allocate(read * 2).order(ByteOrder.LITTLE_ENDIAN)
+              for (i in 0 until read) {
+                byteBuf.putShort(shortBuf[i])
+              }
+              pcmOut.write(byteBuf.array())
+              if (now - lastVoiceMs > 750L || now - speechStartMs > 3200L) {
+                break
+              }
+            }
+          }
+
+          try {
+            recorder.stop()
+          } catch (_: Exception) {}
+          recorder.release()
+          recorder = null
+
+          val pcmBytes = pcmOut.toByteArray()
+          if (wakeEnabled && sessionId == wakeSessionId && pcmBytes.size >= 8000) {
+            val wav = wrapPcmAsWav(pcmBytes, sampleRate = sampleRate, channels = 1, bitsPerSample = 16)
+            val transcript = llmApiClient.transcribeWithGroqWhisper(groqApiKey, wav).getOrNull().orEmpty()
+            val match = WakeWordMatcher.match(transcript)
+            if (match != null) {
+              commitWakeWordMatch(sessionId, match)
+              return@withContext
+            }
+          }
+        } catch (_: Exception) {
+          try {
+            recorder?.release()
+          } catch (_: Exception) {}
+          delay(1200L)
+        }
+      }
+    }
+  }
+
   private fun cancelActiveJobsOnly() {
     whisperRecordJob?.cancel()
     whisperRecordJob = null
@@ -750,6 +1101,7 @@ class SpeechVoiceController(
 
   fun release() {
     stopListening()
+    stopWakeWordDetection()
     stopSpeaking()
     tts?.shutdown()
     tts = null

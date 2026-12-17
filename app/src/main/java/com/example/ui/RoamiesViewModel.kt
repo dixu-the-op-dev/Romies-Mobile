@@ -27,6 +27,7 @@ import com.example.data.model.BuddySize
 import com.example.data.model.CompanionCharacter
 import com.example.data.model.ExplainCardContent
 import com.example.data.model.GeminiTtsVoice
+import com.example.data.model.GyroscopicMode
 import com.example.data.model.LlmProvider
 import com.example.data.model.OverlayRuntimeState
 import com.example.data.model.SpeechInputMode
@@ -89,6 +90,8 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
 
   val overlayState: StateFlow<OverlayRuntimeState> = RuntimeOverlayBus.overlayState
   val audioAmplitude: StateFlow<Float> = RuntimeOverlayBus.audioAmplitude
+  val gyroLevel: StateFlow<Float> = RuntimeOverlayBus.gyroLevel
+  val wakeWordActive: StateFlow<Boolean> = RuntimeOverlayBus.wakeWordActive
   val latestResponse: StateFlow<StructuredBuddyResponse?> = RuntimeOverlayBus.latestResponse
 
   private val _permissions = MutableStateFlow(readPermissions(app))
@@ -617,6 +620,14 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
     viewModelScope.launch { repo.preferencesRepository.setCursorSpeed(speed) }
   }
 
+  fun setGyroscopicMode(mode: GyroscopicMode) {
+    viewModelScope.launch { repo.preferencesRepository.setGyroscopicMode(mode) }
+  }
+
+  fun setWakeWordEnabled(enabled: Boolean) {
+    viewModelScope.launch { repo.preferencesRepository.setWakeWordEnabled(enabled) }
+  }
+
   fun setScreenVisionEnabled(enabled: Boolean) {
     viewModelScope.launch { repo.preferencesRepository.setScreenVisionEnabled(enabled) }
   }
@@ -643,6 +654,10 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
 
   fun setStartOnBoot(enabled: Boolean) {
     viewModelScope.launch { repo.preferencesRepository.setStartOnBoot(enabled) }
+  }
+
+  fun setBuddyTouchThrough(enabled: Boolean) {
+    viewModelScope.launch { repo.preferencesRepository.setBuddyTouchThrough(enabled) }
   }
 
   fun addMemory(content: String, category: String = "fact") {

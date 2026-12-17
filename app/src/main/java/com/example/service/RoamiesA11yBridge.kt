@@ -64,7 +64,15 @@ class RoamiesA11yBridgeProvider : ContentProvider() {
       }
       METHOD_SET_TEXT -> {
         val text = extras?.getString(KEY_TEXT).orEmpty()
-        result.putBoolean(KEY_OK, service.performSetText(text))
+        val label = extras?.getString(KEY_LABEL).orEmpty()
+        val x = extras?.getInt(KEY_X, 500) ?: 500
+        val y = extras?.getInt(KEY_Y, 500) ?: 500
+        val w = extras?.getInt(KEY_WIDTH, 1080) ?: 1080
+        val h = extras?.getInt(KEY_HEIGHT, 2400) ?: 2400
+        result.putBoolean(KEY_OK, service.performSetText(text, label, x, y, w, h))
+      }
+      METHOD_IME_ENTER -> {
+        result.putBoolean(KEY_OK, service.performImeEnter())
       }
       METHOD_BACK -> {
         result.putBoolean(KEY_OK, service.performSystemBack())
@@ -104,6 +112,7 @@ class RoamiesA11yBridgeProvider : ContentProvider() {
     const val METHOD_LONG_PRESS = "long_press"
     const val METHOD_SWIPE = "swipe"
     const val METHOD_SET_TEXT = "set_text"
+    const val METHOD_IME_ENTER = "ime_enter"
     const val METHOD_BACK = "back"
     const val METHOD_HOME = "home"
 
@@ -294,10 +303,28 @@ object RoamiesA11yBridge {
     return reply?.getBoolean(RoamiesA11yBridgeProvider.KEY_OK, false) == true
   }
 
-  fun performSetText(context: Context, text: String): Boolean {
-    RoamiesAccessibilityService.current()?.let { return it.performSetText(text) }
+  fun performSetText(
+    context: Context,
+    text: String,
+    targetLabel: String = "",
+    normX: Int = 500,
+    normY: Int = 500,
+    screenWidth: Int = 1080,
+    screenHeight: Int = 2400,
+  ): Boolean {
+    RoamiesAccessibilityService.current()?.let {
+      return it.performSetText(text, targetLabel, normX, normY, screenWidth, screenHeight)
+    }
     if (!isEnabledInSystemSettings(context)) return false
-    val extras = Bundle().apply { putString(RoamiesA11yBridgeProvider.KEY_TEXT, text) }
+    val extras =
+      Bundle().apply {
+        putString(RoamiesA11yBridgeProvider.KEY_TEXT, text)
+        putString(RoamiesA11yBridgeProvider.KEY_LABEL, targetLabel)
+        putInt(RoamiesA11yBridgeProvider.KEY_X, normX)
+        putInt(RoamiesA11yBridgeProvider.KEY_Y, normY)
+        putInt(RoamiesA11yBridgeProvider.KEY_WIDTH, screenWidth)
+        putInt(RoamiesA11yBridgeProvider.KEY_HEIGHT, screenHeight)
+      }
     val reply =
       runCatching {
         context.contentResolver.call(
@@ -305,6 +332,21 @@ object RoamiesA11yBridge {
           RoamiesA11yBridgeProvider.METHOD_SET_TEXT,
           null,
           extras,
+        )
+      }.getOrNull()
+    return reply?.getBoolean(RoamiesA11yBridgeProvider.KEY_OK, false) == true
+  }
+
+  fun performImeEnter(context: Context): Boolean {
+    RoamiesAccessibilityService.current()?.let { return it.performImeEnter() }
+    if (!isEnabledInSystemSettings(context)) return false
+    val reply =
+      runCatching {
+        context.contentResolver.call(
+          bridgeUri(context),
+          RoamiesA11yBridgeProvider.METHOD_IME_ENTER,
+          null,
+          null,
         )
       }.getOrNull()
     return reply?.getBoolean(RoamiesA11yBridgeProvider.KEY_OK, false) == true

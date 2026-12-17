@@ -65,6 +65,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -166,6 +167,9 @@ fun FloatingBuddyVisual(
     }
   }
 
+  val gyroTiltX by RuntimeOverlayBus.gyroTiltX.collectAsState()
+  val gyroTiltY by RuntimeOverlayBus.gyroTiltY.collectAsState()
+
   // Strictly background-free transparent buddy + soft elliptical shadow below
   Box(modifier = Modifier.alpha(opacity)) {
     com.example.ui.components.CompanionAvatar(
@@ -181,6 +185,8 @@ fun FloatingBuddyVisual(
       holdProgress = holdProgress,
       wakeBurstTimestamp = wakeBurstTimestamp,
       tapHopTimestamp = tapHopTimestamp,
+      gyroTiltX = gyroTiltX,
+      gyroTiltY = gyroTiltY,
     )
   }
 }

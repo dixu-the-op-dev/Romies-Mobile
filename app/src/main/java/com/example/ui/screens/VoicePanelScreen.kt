@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,11 +13,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -26,6 +32,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,16 +55,20 @@ import com.example.data.model.SpeechInputMode
 import com.example.data.model.VoiceOutputMode
 import com.example.ui.ConnectionTestState
 import com.example.ui.theme.SuccessGreen
+import com.example.voice.WakeWordMatcher
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VoicePanelScreen(
   preferences: RoamiesPreferences,
   apiKeys: ApiKeyState,
+  wakeWordActive: Boolean,
+  micGranted: Boolean,
   geminiSpeechTestState: ConnectionTestState,
   geminiImageTestState: ConnectionTestState,
   onSelectVoiceMode: (VoiceOutputMode) -> Unit,
   onSelectSpeechInputMode: (SpeechInputMode) -> Unit,
+  onToggleWakeWord: (Boolean) -> Unit,
   onSelectGeminiVoice: (GeminiTtsVoice) -> Unit,
   onSaveGeminiKey: (String) -> Unit,
   onTestGeminiSpeech: (String) -> Unit,
@@ -64,6 +76,10 @@ fun VoicePanelScreen(
   onSaveFishCredentials: (String, String) -> Unit,
   onTestVoiceOutput: () -> Unit,
 ) {
+  val micPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      onToggleWakeWord(granted)
+    }
   var geminiKeyInput by remember { mutableStateOf(apiKeys.geminiApiKey) }
   var revealGemini by remember { mutableStateOf(false) }
 
@@ -174,6 +190,87 @@ fun VoicePanelScreen(
                 mode.description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    item {
+      PanelCard(modifier = Modifier.testTag("wake_word_card")) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            Icon(
+              imageVector = Icons.Default.RecordVoiceOver,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Column {
+              Text(
+                text = "Wake Word Detection",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+              )
+              Text(
+                text =
+                  when {
+                    !preferences.wakeWordEnabled -> "Paused"
+                    !micGranted -> "Microphone permission needed"
+                    wakeWordActive -> "Listening hands-free (even while snoozed)"
+                    else -> "Armed automatically when Buddy is summoned"
+                  },
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                  if (wakeWordActive && preferences.wakeWordEnabled) SuccessGreen
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+          Switch(
+            checked = preferences.wakeWordEnabled,
+            onCheckedChange = { wantEnable ->
+              if (wantEnable && !micGranted) {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+              } else {
+                onToggleWakeWord(wantEnable)
+              }
+            },
+            modifier = Modifier.testTag("wake_word_toggle"),
+          )
+        }
+
+        Text(
+          text = "Say any companion or AI model name in the app to wake Roamies from Snooze or trigger voice commands hands-free:",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        val wakeExamples = remember { WakeWordMatcher.supportedExamples() }
+        FlowRow(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          wakeExamples.forEach { phrase ->
+            Surface(
+              shape = RoundedCornerShape(999.dp),
+              color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            ) {
+              Text(
+                text = phrase,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
               )
             }
           }

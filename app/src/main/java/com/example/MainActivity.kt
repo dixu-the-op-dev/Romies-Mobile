@@ -104,6 +104,8 @@ class MainActivity : ComponentActivity() {
       val permissions by viewModel.permissions.collectAsStateWithLifecycle()
       val overlayState by viewModel.overlayState.collectAsStateWithLifecycle()
       val audioAmplitude by viewModel.audioAmplitude.collectAsStateWithLifecycle()
+      val gyroLevel by viewModel.gyroLevel.collectAsStateWithLifecycle()
+      val wakeWordActive by viewModel.wakeWordActive.collectAsStateWithLifecycle()
       val modelTestState by viewModel.modelTestState.collectAsStateWithLifecycle()
       val geminiSpeechTestState by viewModel.geminiSpeechTestState.collectAsStateWithLifecycle()
       val geminiImageTestState by viewModel.geminiImageTestState.collectAsStateWithLifecycle()
@@ -184,10 +186,16 @@ class MainActivity : ComponentActivity() {
             VoicePanelScreen(
               preferences = preferences,
               apiKeys = apiKeys,
+              wakeWordActive = wakeWordActive,
+              micGranted = permissions.micGranted,
               geminiSpeechTestState = geminiSpeechTestState,
               geminiImageTestState = geminiImageTestState,
               onSelectVoiceMode = viewModel::setVoiceOutputMode,
               onSelectSpeechInputMode = viewModel::setSpeechInputMode,
+              onToggleWakeWord = { enabled ->
+                viewModel.setWakeWordEnabled(enabled)
+                viewModel.refreshPermissions()
+              },
               onSelectGeminiVoice = viewModel::setGeminiTtsVoice,
               onSaveGeminiKey = viewModel::saveGeminiSpeechKey,
               onTestGeminiSpeech = viewModel::testGeminiSpeechConnection,
@@ -201,11 +209,14 @@ class MainActivity : ComponentActivity() {
               preferences = preferences,
               overlayState = overlayState,
               audioAmplitude = audioAmplitude,
+              gyroLevel = gyroLevel,
               onSelectCharacter = viewModel::setCharacter,
               onSelectSize = viewModel::setBuddySize,
               onChangeLedGlow = viewModel::setLedGlowIntensity,
               onChangeCursorSpeed = viewModel::setCursorSpeed,
+              onSelectGyroscopicMode = viewModel::setGyroscopicMode,
               onToggleStartOnBoot = viewModel::setStartOnBoot,
+              onToggleBuddyTouchThrough = viewModel::setBuddyTouchThrough,
               onSummonOrToggle = { viewModel.summonOrToggleBuddy() },
               onSnooze5Min = { viewModel.snoozeBuddy5Min() },
             )

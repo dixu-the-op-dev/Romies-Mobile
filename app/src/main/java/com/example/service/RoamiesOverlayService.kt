@@ -53,12 +53,14 @@ import com.example.data.local.RoamiesPreferences
 import com.example.data.model.CursorMode
 import com.example.data.model.DeviceAction
 import com.example.data.model.ExplainCardContent
+import com.example.data.model.GyroscopicMode
 import com.example.data.model.LlmProvider
 import com.example.data.model.OverlayRuntimeState
 import com.example.data.model.StructuredBuddyResponse
 import com.example.data.model.ToolUseAnimation
 import com.example.reminders.ReminderScheduler
 import com.example.ui.theme.RoamiesMobileTheme
+import com.example.voice.WakeWordMatch
 import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -141,6 +143,8 @@ class RoamiesOverlayService : Service() {
   private var densityDpi = 420
   private var buddySizePx = 180
   private var touchSlopPx = 24f
+  private var latestPrefs = RoamiesPreferences()
+  private var cursorPassthroughActive = false
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -169,8 +173,24 @@ class RoamiesOverlayService : Service() {
 
     serviceScope.launch {
       app.repository.preferencesFlow.collect { prefs ->
+        latestPrefs = prefs
         buddySizePx = (prefs.buddySize.dpValue * resources.displayMetrics.density).roundToInt()
         clampBuddyInsideScreen()
+        applyOverlayTouchability()
+        shakeDetector.setMode(prefs.gyroscopicMode)
+        if (RuntimeOverlayBus.overlayState.value != OverlayRuntimeState.SNOOZED) {
+          if (prefs.gyroscopicMode != GyroscopicMode.OFF) {
+            shakeDetector.startParallaxOnly()
+          } else {
+            shakeDetector.stop()
+          }
+        }
+        promoteForeground(
+          includeMediaProjection = screenCapturer.hasActiveProjection,
+          isSnoozed = RuntimeOverlayBus.overlayState.value == OverlayRuntimeState.SNOOZED,
+          includeMicrophone = prefs.wakeWordEnabled && app.voiceController.hasMicPermission(),
+        )
+        syncWakeWordListener()
       }
     }
 
@@ -202,7 +222,10 @@ class RoamiesOverlayService : Service() {
     }
 
     serviceScope.launch {
-      RuntimeOverlayBus.overlayState.collect { updateDockVisibilityAndFocus() }
+      RuntimeOverlayBus.overlayState.collect {
+        updateDockVisibilityAndFocus()
+        syncWakeWordListener()
+      }
     }
 
     serviceScope.launch {
@@ -371,7 +394,7 @@ class RoamiesOverlayService : Service() {
         .setSmallIcon(R.mipmap.ic_launcher)
         .setContentTitle(if (isSnoozed) "Roamies Snoozed (5m)" else "Roamies Mobile Active")
         .setContentText(
-          if (isSnoozed) "Shake phone twice (2x) or tap Wake to bring buddy back"
+          if (isSnoozed) "Shake or flick wrist (gyroscopic wake) or tap Wake Now"
           else "1x Tap: Talk • 2x Tap: Ask Screen • 3s Hold: Type • Drag down: Snooze"
         )
         .setOngoing(true)
@@ -412,12 +435,18 @@ class RoamiesOverlayService : Service() {
     val bLifecycle = OverlayLifecycleOwner().also { it.onCreate() }
     buddyLifecycle = bLifecycle
     val marginPx = (14 * resources.displayMetrics.density).roundToInt()
+    val baseBuddyFlags =
+      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
     val bParams =
       WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        if (latestPrefs.buddyTouchThrough || cursorPassthroughActive) {
+          baseBuddyFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+          baseBuddyFlags
+        },
         PixelFormat.TRANSLUCENT,
       ).apply {
         gravity = Gravity.TOP or Gravity.START
@@ -492,6 +521,7 @@ class RoamiesOverlayService : Service() {
           downTimeMs = System.currentTimeMillis()
           movedBeyondSlop = false
           holdTriggered = false
+          isInSnoozeZone = false
           holdProgress = 0f
 
           holdJob?.cancel()
@@ -539,12 +569,19 @@ class RoamiesOverlayService : Service() {
               windowManager.updateViewLayout(view, p)
             } catch (_: Exception) {}
 
+            // Tight hitbox directly matching the bottom Snooze pill; requires intentional drag (>= 160ms)
+            val dragElapsedMs = System.currentTimeMillis() - downTimeMs
+            val density = resources.displayMetrics.density
             val centerX = p.x + buddySizePx / 2f
             val centerY = p.y + buddySizePx / 2f
             val targetX = screenWidthPx / 2f
-            val targetY = screenHeightPx - (86 * resources.displayMetrics.density)
-            val dist = hypot((centerX - targetX).toDouble(), (centerY - targetY).toDouble())
-            isInSnoozeZone = dist < (96 * resources.displayMetrics.density)
+            val targetY = screenHeightPx - (64f * density)
+            val halfW = 68f * density
+            val halfH = 36f * density
+            isInSnoozeZone =
+              dragElapsedMs >= 160L &&
+                abs(centerX - targetX) <= halfW &&
+                abs(centerY - targetY) <= halfH
           }
           true
         }
@@ -561,20 +598,28 @@ class RoamiesOverlayService : Service() {
           if (movedBeyondSlop) {
             isDragging = false
             showSnoozeZone(false)
-            if (isInSnoozeZone && event.actionMasked == MotionEvent.ACTION_UP) {
-              isInSnoozeZone = false
-              snoozeForFiveMinutes()
-            } else {
-              isInSnoozeZone = false
-              val speed = hypot(vx.toDouble(), vy.toDouble()).toFloat()
-              if (event.actionMasked == MotionEvent.ACTION_UP && speed > 900f) {
+            val speed = hypot(vx.toDouble(), vy.toDouble()).toFloat()
+            val dragElapsedMs = System.currentTimeMillis() - downTimeMs
+            val shouldSnooze =
+              event.actionMasked == MotionEvent.ACTION_UP &&
+                isInSnoozeZone &&
+                speed < 520f &&
+                dragElapsedMs >= 160L
+            isInSnoozeZone = false
+            when {
+              event.actionMasked == MotionEvent.ACTION_UP && speed >= 520f -> {
                 flingBuddyWithBounce(vx, vy)
-              } else {
+              }
+              shouldSnooze -> {
+                snoozeForFiveMinutes()
+              }
+              else -> {
                 snapBuddyToEdge()
               }
             }
             return@setOnTouchListener true
           }
+          isInSnoozeZone = false
 
           if (holdTriggered || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             return@setOnTouchListener true
@@ -734,9 +779,14 @@ class RoamiesOverlayService : Service() {
     RuntimeOverlayBus.setSnoozeUntil(until)
     RuntimeOverlayBus.setToolAnimation(ToolUseAnimation.NONE)
     RuntimeOverlayBus.setOverlayState(OverlayRuntimeState.SNOOZED)
-    promoteForeground(includeMediaProjection = screenCapturer.hasActiveProjection, isSnoozed = true)
+    promoteForeground(
+      includeMediaProjection = screenCapturer.hasActiveProjection,
+      isSnoozed = true,
+      includeMicrophone = latestPrefs.wakeWordEnabled && app.voiceController.hasMicPermission(),
+    )
 
     shakeDetector.start()
+    syncWakeWordListener()
     snoozeJob?.cancel()
     snoozeJob =
       serviceScope.launch {
@@ -745,10 +795,51 @@ class RoamiesOverlayService : Service() {
       }
   }
 
-  private fun wakeFromSnooze() {
+  private fun syncWakeWordListener() {
+    val state = RuntimeOverlayBus.overlayState.value
+    val shouldListen =
+      latestPrefs.wakeWordEnabled &&
+        app.voiceController.hasMicPermission() &&
+        (state == OverlayRuntimeState.ACTIVE ||
+          state == OverlayRuntimeState.SNOOZED ||
+          state == OverlayRuntimeState.GUIDING)
+    if (shouldListen) {
+      val groqKey = app.secureKeyStore.getKeyForProvider(LlmProvider.GROQ)
+      app.voiceController.startWakeWordDetection(
+        mode = latestPrefs.speechInputMode,
+        groqApiKey = groqKey,
+      ) { match ->
+        handleWakeWordDetected(match)
+      }
+    } else {
+      app.voiceController.stopWakeWordDetection()
+    }
+  }
+
+  private fun handleWakeWordDetected(match: WakeWordMatch) {
+    wakeFromSnooze(bannerMessage = "Woke up: \"${match.matchedAlias}\"")
+    val command = match.trailingCommand.trim()
+    if (command.isNotEmpty()) {
+      if (isClearScreenCommand(command)) {
+        RuntimeOverlayBus.clearAllDrawings()
+        updateDockVisibilityAndFocus()
+      } else {
+        val asksScreen = containsScreenOrActionCue(command) || latestPrefs.accessibilityControlEnabled
+        submitPrompt(command, includeScreen = asksScreen && screenCapturer.hasActiveProjection)
+      }
+    } else {
+      serviceScope.launch {
+        delay(280L)
+        handleTalkGesture()
+      }
+    }
+  }
+
+  private fun wakeFromSnooze(bannerMessage: String = "Roamies popped back up!") {
     snoozeJob?.cancel()
     snoozeJob = null
-    shakeDetector.stop()
+    isInSnoozeZone = false
+    shakeDetector.stopWakeListening()
     RuntimeOverlayBus.setSnoozeUntil(0L)
     if (RuntimeOverlayBus.overlayState.value == OverlayRuntimeState.SNOOZED ||
       buddyView?.visibility != View.VISIBLE
@@ -758,15 +849,52 @@ class RoamiesOverlayService : Service() {
       updateDockVisibilityAndFocus()
       RuntimeOverlayBus.setOverlayState(OverlayRuntimeState.ACTIVE)
       RuntimeOverlayBus.triggerWakeBurst()
-      promoteForeground(includeMediaProjection = screenCapturer.hasActiveProjection, isSnoozed = false)
+      emitPopUpWakeParticles()
+      RuntimeOverlayBus.setStatusBanner(bannerMessage)
+      serviceScope.launch {
+        delay(2000L)
+        if (RuntimeOverlayBus.statusBanner.value == bannerMessage) {
+          RuntimeOverlayBus.setStatusBanner(null)
+        }
+      }
+      promoteForeground(
+        includeMediaProjection = screenCapturer.hasActiveProjection,
+        isSnoozed = false,
+        includeMicrophone = latestPrefs.wakeWordEnabled && app.voiceController.hasMicPermission(),
+      )
     } else {
       RuntimeOverlayBus.triggerWakeBurst()
+      emitPopUpWakeParticles()
     }
+  }
+
+  private fun emitPopUpWakeParticles() {
+    val p = buddyParams ?: return
+    val cx = p.x + buddySizePx / 2f
+    val cy = p.y + buddySizePx / 2f
+    val now = System.currentTimeMillis()
+    val burst =
+      List(14) { idx ->
+        val angle = (idx / 14.0) * Math.PI * 2.0
+        val speed = 260f + Random.nextFloat() * 240f
+        FlingParticle(
+          id = now + idx,
+          xPx = cx,
+          yPx = cy,
+          vxPx = (kotlin.math.cos(angle) * speed).toFloat(),
+          vyPx = (kotlin.math.sin(angle) * speed - 120f).toFloat(),
+          radiusDp = 4f + Random.nextFloat() * 4f,
+          createdAtMs = now,
+        )
+      }
+    RuntimeOverlayBus.emitFlingParticles(burst)
   }
 
   private fun flingBuddyWithBounce(initialVx: Float, initialVy: Float) {
     val p = buddyParams ?: return
     val view = buddyView ?: return
+    isInSnoozeZone = false
+    showSnoozeZone(false)
     flingJob?.cancel()
     snapJob?.cancel()
 
@@ -1015,6 +1143,26 @@ class RoamiesOverlayService : Service() {
     }
   }
 
+  private fun applyOverlayTouchability() {
+    val bView = buddyView
+    val bParams = buddyParams
+    if (bView != null && bParams != null) {
+      val baseFlags =
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+      val makeClickThrough = cursorPassthroughActive || latestPrefs.buddyTouchThrough
+      val desiredFlags =
+        if (makeClickThrough) baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else baseFlags
+      bView.alpha = if (cursorPassthroughActive) 0.35f else 1f
+      if (bParams.flags != desiredFlags) {
+        bParams.flags = desiredFlags
+        try {
+          windowManager.updateViewLayout(bView, bParams)
+        } catch (_: Exception) {}
+      }
+    }
+    updateDockVisibilityAndFocus()
+  }
+
   private fun updateDockVisibilityAndFocus() {
     val view = dockView ?: return
     val p = dockParams ?: return
@@ -1039,12 +1187,15 @@ class RoamiesOverlayService : Service() {
       }
     }
 
-    val desiredFlags =
+    val baseFlags =
       if (showTextInput) {
         WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
       } else {
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
       }
+    val desiredFlags =
+      if (cursorPassthroughActive) baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+      else baseFlags
     if (p.flags != desiredFlags) {
       p.flags = desiredFlags
     }
@@ -1245,6 +1396,7 @@ class RoamiesOverlayService : Service() {
       val mcpServers = app.repository.getEnabledMcpServersSnapshot()
       val history = app.repository.recentChatFlow.first().reversed()
 
+      refreshScreenMetrics()
       val initialScreenshot = captureScreenIfAllowed(includeScreen, prefs)
       app.repository.addChatMessage(
         role = "user",
@@ -1253,7 +1405,7 @@ class RoamiesOverlayService : Service() {
       )
 
       val executedLog = mutableListOf<String>()
-      val maxSteps = 4
+      val maxSteps = 8
       var currentStep = 0
       var currentPrompt = prompt
       var currentScreenshot = initialScreenshot
@@ -1264,6 +1416,7 @@ class RoamiesOverlayService : Service() {
 
       while (currentStep < maxSteps) {
         currentStep++
+        refreshScreenMetrics()
         val firstResult =
           app.llmApiClient.askRoamies(
             apiKey = providerKey,
@@ -1275,6 +1428,8 @@ class RoamiesOverlayService : Service() {
             recentMessages = history,
             screenshotJpegBytes = currentScreenshot,
             accessibilityTreeSummary = currentA11yTree,
+            screenWidth = screenWidthPx,
+            screenHeight = screenHeightPx,
           )
 
         var stepSucceeded = false
@@ -1297,6 +1452,8 @@ class RoamiesOverlayService : Service() {
                   screenshotJpegBytes = currentScreenshot,
                   accessibilityTreeSummary = currentA11yTree,
                   toolObservation = toolObservation,
+                  screenWidth = screenWidthPx,
+                  screenHeight = screenHeightPx,
                 ).getOrDefault(firstResp)
               } else {
                 firstResp
@@ -1316,6 +1473,7 @@ class RoamiesOverlayService : Service() {
                 prefs = prefs,
                 speakAloud = !willContinueLoop,
                 recordChat = !willContinueLoop,
+                isIntermediateStep = willContinueLoop,
               )
 
             enriched.deviceActions.forEach { act ->
@@ -1325,14 +1483,47 @@ class RoamiesOverlayService : Service() {
             if (willContinueLoop && outcome.executedCount > 0) {
               shouldContinue = true
               RuntimeOverlayBus.setOverlayState(OverlayRuntimeState.THINKING)
-              delay(if (outcome.launchedExternalApp) 1900L else 950L)
+              RuntimeOverlayBus.setCursorState(CursorMode.THINKING_SCAN, 500, 500, "Observing")
 
-              currentA11yTree =
-                RoamiesA11yBridge.captureVisibleNodesSummary(
-                  this@RoamiesOverlayService,
-                  screenWidthPx,
-                  screenHeightPx,
-                )
+              if (outcome.launchedExternalApp) {
+                // Wait cleanly for target app splash/content to render before capturing live UI tree
+                delay(750L)
+                var settledSummary = ""
+                for (attempt in 0 until 7) {
+                  refreshScreenMetrics()
+                  settledSummary =
+                    RoamiesA11yBridge.captureVisibleNodesSummary(
+                      this@RoamiesOverlayService,
+                      screenWidthPx,
+                      screenHeightPx,
+                    )
+                  val pkg = com.example.ai.AppUiCommonSense.extractActivePackage(settledSummary)
+                  val nodeLines = settledSummary.lines().count { it.startsWith("- ") }
+                  if (pkg.isNotEmpty() && pkg != packageName && !pkg.contains("launcher") && nodeLines >= 3) {
+                    delay(350L)
+                    break
+                  }
+                  delay(400L)
+                }
+                refreshScreenMetrics()
+                currentA11yTree =
+                  RoamiesA11yBridge.captureVisibleNodesSummary(
+                    this@RoamiesOverlayService,
+                    screenWidthPx,
+                    screenHeightPx,
+                  ).ifBlank { settledSummary }
+              } else {
+                // Wait for transitions / screen rotations (e.g. YouTube portrait -> landscape fullscreen)
+                delay(950L)
+                refreshScreenMetrics()
+                currentA11yTree =
+                  RoamiesA11yBridge.captureVisibleNodesSummary(
+                    this@RoamiesOverlayService,
+                    screenWidthPx,
+                    screenHeightPx,
+                  )
+              }
+
               currentScreenshot =
                 captureScreenIfAllowed(
                   includeScreen || screenCapturer.hasActiveProjection,
@@ -1343,7 +1534,7 @@ class RoamiesOverlayService : Service() {
                   append("Original user goal: $prompt\n")
                   append("Actions already executed: ${executedLog.joinToString(" -> ")}\n")
                   append(
-                    "Now inspect the updated screen/accessibility hierarchy and execute the next required action (for example tapping the requested item or typing), or set continueObserving=false if the goal is complete."
+                    "Inspect the UPDATED live screen/accessibility hierarchy above (notice current Screen Orientation & live coordinates) and execute the next required action(s) to finish the goal, or set continueObserving=false once completed."
                   )
                 }
             } else if (
@@ -1393,7 +1584,7 @@ class RoamiesOverlayService : Service() {
     return resp.deviceActions.count { act ->
       when (act.actionType.lowercase()) {
         "open_url", "open_app" -> prefs.openAppsUrlsEnabled
-        "tap", "long_press", "scroll", "set_text", "back", "home" -> a11yReady
+        "tap", "long_press", "scroll", "set_text", "ime_enter", "enter", "submit", "back", "home" -> a11yReady
         else -> false
       }
     }
@@ -1489,6 +1680,7 @@ class RoamiesOverlayService : Service() {
     prefs: RoamiesPreferences,
     speakAloud: Boolean = true,
     recordChat: Boolean = true,
+    isIntermediateStep: Boolean = false,
   ): ActionExecutionOutcome {
     if (recordChat) {
       app.repository.addChatMessage(
@@ -1530,7 +1722,8 @@ class RoamiesOverlayService : Service() {
 
     val needsA11y =
       resp.deviceActions.any {
-        it.actionType.lowercase() in setOf("tap", "long_press", "scroll", "set_text", "back", "home")
+        it.actionType.lowercase() in
+          setOf("tap", "long_press", "scroll", "set_text", "ime_enter", "enter", "submit", "back", "home")
       }
     val a11yHealth = RoamiesA11yBridge.checkHealth(this)
     if (needsA11y && (!prefs.accessibilityControlEnabled || !a11yHealth.connected)) {
@@ -1547,7 +1740,7 @@ class RoamiesOverlayService : Service() {
       resp.deviceActions.filter { act ->
         when (act.actionType.lowercase()) {
           "open_url", "open_app" -> prefs.openAppsUrlsEnabled
-          "tap", "long_press", "scroll", "set_text", "back", "home" ->
+          "tap", "long_press", "scroll", "set_text", "ime_enter", "enter", "submit", "back", "home" ->
             prefs.accessibilityControlEnabled && a11yHealth.connected
           else -> false
         }
@@ -1576,18 +1769,20 @@ class RoamiesOverlayService : Service() {
       }
 
     RuntimeOverlayBus.setToolAnimation(ToolUseAnimation.NONE)
-    if (resp.walkthroughSteps.isEmpty()) {
-      RuntimeOverlayBus.clearCursor()
-    } else {
-      val s = resp.walkthroughSteps.first()
-      RuntimeOverlayBus.setCursorState(CursorMode.HIGHLIGHT_RING, s.x, s.y, s.title)
-    }
-    RuntimeOverlayBus.setOverlayState(
-      when {
-        resp.walkthroughSteps.isNotEmpty() -> OverlayRuntimeState.GUIDING
-        else -> OverlayRuntimeState.ACTIVE
+    if (!isIntermediateStep) {
+      if (resp.walkthroughSteps.isEmpty()) {
+        RuntimeOverlayBus.clearCursor()
+      } else {
+        val s = resp.walkthroughSteps.first()
+        RuntimeOverlayBus.setCursorState(CursorMode.HIGHLIGHT_RING, s.x, s.y, s.title)
       }
-    )
+      RuntimeOverlayBus.setOverlayState(
+        when {
+          resp.walkthroughSteps.isNotEmpty() -> OverlayRuntimeState.GUIDING
+          else -> OverlayRuntimeState.ACTIVE
+        }
+      )
+    }
     return outcome
   }
 
@@ -1599,6 +1794,7 @@ class RoamiesOverlayService : Service() {
     var count = 0
     var launchedApp = false
     for (act in actions) {
+      refreshScreenMetrics()
       when (act.actionType.lowercase()) {
         "open_url" -> {
           val rawUrl = act.value.ifBlank { act.targetLabel }
@@ -1629,50 +1825,102 @@ class RoamiesOverlayService : Service() {
           }
         }
         "tap" -> {
-          RuntimeOverlayBus.setCursorState(CursorMode.POINTER, act.x, act.y, act.targetLabel)
-          delay(glideWaitMs)
-          RuntimeOverlayBus.showTapRipple(act.x, act.y, act.targetLabel)
-          val ok =
-            RoamiesA11yBridge.performSmartTap(
-              context = this,
-              normX = act.x,
-              normY = act.y,
-              targetLabel = act.targetLabel,
-              screenWidth = screenWidthPx,
-              screenHeight = screenHeightPx,
-            )
-          if (ok) count++ else RuntimeOverlayBus.setStatusBanner("Enable Accessibility Hands to tap.")
-          delay(320L)
-          RuntimeOverlayBus.clearTapRipple()
+          cursorPassthroughActive = true
+          applyOverlayTouchability()
+          delay(65L)
+          try {
+            RuntimeOverlayBus.setCursorState(CursorMode.POINTER, act.x, act.y, act.targetLabel)
+            delay(glideWaitMs)
+            RuntimeOverlayBus.showTapRipple(act.x, act.y, act.targetLabel)
+            val ok =
+              RoamiesA11yBridge.performSmartTap(
+                context = this,
+                normX = act.x,
+                normY = act.y,
+                targetLabel = act.targetLabel,
+                screenWidth = screenWidthPx,
+                screenHeight = screenHeightPx,
+              )
+            if (ok) count++ else RuntimeOverlayBus.setStatusBanner("Enable Accessibility Hands to tap.")
+            delay(320L)
+            RuntimeOverlayBus.clearTapRipple()
+          } finally {
+            delay(90L)
+            cursorPassthroughActive = false
+            applyOverlayTouchability()
+          }
         }
         "long_press" -> {
-          RuntimeOverlayBus.setCursorState(CursorMode.POINTER, act.x, act.y, act.targetLabel)
-          delay(glideWaitMs)
-          RuntimeOverlayBus.showTapRipple(act.x, act.y, act.targetLabel)
-          val ok =
-            RoamiesA11yBridge.performLongPressNormalized(
-              context = this,
-              normX = act.x,
-              normY = act.y,
-              screenWidth = screenWidthPx,
-              screenHeight = screenHeightPx,
-            )
-          if (ok) count++ else RuntimeOverlayBus.setStatusBanner("Enable Accessibility Hands to long press.")
-          delay(700L)
-          RuntimeOverlayBus.clearTapRipple()
+          cursorPassthroughActive = true
+          applyOverlayTouchability()
+          delay(65L)
+          try {
+            RuntimeOverlayBus.setCursorState(CursorMode.POINTER, act.x, act.y, act.targetLabel)
+            delay(glideWaitMs)
+            RuntimeOverlayBus.showTapRipple(act.x, act.y, act.targetLabel)
+            val ok =
+              RoamiesA11yBridge.performLongPressNormalized(
+                context = this,
+                normX = act.x,
+                normY = act.y,
+                screenWidth = screenWidthPx,
+                screenHeight = screenHeightPx,
+              )
+            if (ok) count++ else RuntimeOverlayBus.setStatusBanner("Enable Accessibility Hands to long press.")
+            delay(700L)
+            RuntimeOverlayBus.clearTapRipple()
+          } finally {
+            delay(90L)
+            cursorPassthroughActive = false
+            applyOverlayTouchability()
+          }
         }
         "scroll" -> {
-          val dir = act.value.ifBlank { "down" }
-          RuntimeOverlayBus.setCursorState(CursorMode.SCROLL_DRAG, 500, 500, dir, scrollDirection = dir)
-          delay(240L)
-          val ok = RoamiesA11yBridge.performSwipeDirection(this, dir, screenWidthPx, screenHeightPx)
-          if (ok) count++ else RuntimeOverlayBus.setStatusBanner("Enable Accessibility Hands to scroll.")
+          cursorPassthroughActive = true
+          applyOverlayTouchability()
+          delay(65L)
+          try {
+            val dir = act.value.ifBlank { "down" }
+            RuntimeOverlayBus.setCursorState(CursorMode.SCROLL_DRAG, 500, 500, dir, scrollDirection = dir)
+            delay(240L)
+            val ok = RoamiesA11yBridge.performSwipeDirection(this, dir, screenWidthPx, screenHeightPx)
+            if (ok) count++ else RuntimeOverlayBus.setStatusBanner("Enable Accessibility Hands to scroll.")
+            delay(340L)
+          } finally {
+            delay(80L)
+            cursorPassthroughActive = false
+            applyOverlayTouchability()
+          }
         }
         "set_text" -> {
-          RuntimeOverlayBus.setCursorState(CursorMode.TYPE_TEXT, act.x, act.y, act.targetLabel)
-          delay(260L)
-          val ok = RoamiesA11yBridge.performSetText(this, act.value)
-          if (ok) count++ else RuntimeOverlayBus.setStatusBanner("Focus an editable input field first.")
+          cursorPassthroughActive = true
+          applyOverlayTouchability()
+          delay(65L)
+          try {
+            RuntimeOverlayBus.setCursorState(CursorMode.TYPE_TEXT, act.x, act.y, act.targetLabel)
+            delay(260L)
+            val ok =
+              RoamiesA11yBridge.performSetText(
+                context = this,
+                text = act.value,
+                targetLabel = act.targetLabel,
+                normX = act.x,
+                normY = act.y,
+                screenWidth = screenWidthPx,
+                screenHeight = screenHeightPx,
+              )
+            if (ok) count++ else RuntimeOverlayBus.setStatusBanner("Focus an editable input field first.")
+            delay(200L)
+          } finally {
+            delay(80L)
+            cursorPassthroughActive = false
+            applyOverlayTouchability()
+          }
+        }
+        "ime_enter", "enter", "submit" -> {
+          RuntimeOverlayBus.setCursorState(CursorMode.TYPE_TEXT, act.x, act.y, act.targetLabel.ifBlank { "Submit" })
+          delay(140L)
+          if (RoamiesA11yBridge.performImeEnter(this)) count++
         }
         "back" -> {
           if (RoamiesA11yBridge.performSystemBack(this)) count++
@@ -1694,6 +1942,7 @@ class RoamiesOverlayService : Service() {
     snapJob?.cancel()
     flingJob?.cancel()
     shakeDetector.stop()
+    app.voiceController.stopWakeWordDetection()
     app.voiceController.stopListening()
     app.voiceController.stopSpeaking()
     screenCapturer.releaseProjection()

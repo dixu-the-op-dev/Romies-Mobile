@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.BuddySize
 import com.example.data.model.CompanionCharacter
 import com.example.data.model.GeminiTtsVoice
+import com.example.data.model.GyroscopicMode
 import com.example.data.model.LlmProvider
 import com.example.data.model.SpeechInputMode
 import com.example.data.model.ThemeMode
@@ -34,6 +35,8 @@ data class RoamiesPreferences(
   val overlayOpacity: Float = 0.96f,
   val ledGlowIntensity: Float = 0.72f,
   val cursorSpeed: Float = 1.0f,
+  val gyroscopicMode: GyroscopicMode = GyroscopicMode.BALANCED,
+  val wakeWordEnabled: Boolean = true,
   val screenVisionEnabled: Boolean = true,
   val remindersMemoryEnabled: Boolean = true,
   val openAppsUrlsEnabled: Boolean = true,
@@ -41,6 +44,7 @@ data class RoamiesPreferences(
   val accessibilityControlEnabled: Boolean = false,
   val learnSkillsEnabled: Boolean = true,
   val startOnBoot: Boolean = false,
+  val buddyTouchThrough: Boolean = false,
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -57,6 +61,8 @@ class PreferencesRepository(private val context: Context) {
     val OVERLAY_OPACITY = floatPreferencesKey("overlay_opacity")
     val LED_GLOW_INTENSITY = floatPreferencesKey("led_glow_intensity")
     val CURSOR_SPEED = floatPreferencesKey("cursor_speed")
+    val GYROSCOPIC_MODE_ID = stringPreferencesKey("gyroscopic_mode_id")
+    val WAKE_WORD_ENABLED = booleanPreferencesKey("wake_word_enabled")
     val ABILITY_SCREEN_VISION = booleanPreferencesKey("ability_screen_vision")
     val ABILITY_REMINDERS_MEMORY = booleanPreferencesKey("ability_reminders_memory")
     val ABILITY_OPEN_APPS_URLS = booleanPreferencesKey("ability_open_apps_urls")
@@ -64,6 +70,7 @@ class PreferencesRepository(private val context: Context) {
     val ABILITY_ACCESSIBILITY_CONTROL = booleanPreferencesKey("ability_accessibility_control")
     val LEARN_SKILLS_ENABLED = booleanPreferencesKey("learn_skills_enabled")
     val START_ON_BOOT = booleanPreferencesKey("start_on_boot")
+    val BUDDY_TOUCH_THROUGH = booleanPreferencesKey("buddy_touch_through")
   }
 
   val preferencesFlow: Flow<RoamiesPreferences> =
@@ -84,6 +91,8 @@ class PreferencesRepository(private val context: Context) {
         overlayOpacity = (prefs[Keys.OVERLAY_OPACITY] ?: 0.96f).coerceIn(0.4f, 1.0f),
         ledGlowIntensity = (prefs[Keys.LED_GLOW_INTENSITY] ?: 0.72f).coerceIn(0.15f, 1.0f),
         cursorSpeed = (prefs[Keys.CURSOR_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
+        gyroscopicMode = GyroscopicMode.fromId(prefs[Keys.GYROSCOPIC_MODE_ID]),
+        wakeWordEnabled = prefs[Keys.WAKE_WORD_ENABLED] ?: true,
         screenVisionEnabled = prefs[Keys.ABILITY_SCREEN_VISION] ?: true,
         remindersMemoryEnabled = prefs[Keys.ABILITY_REMINDERS_MEMORY] ?: true,
         openAppsUrlsEnabled = prefs[Keys.ABILITY_OPEN_APPS_URLS] ?: true,
@@ -91,6 +100,7 @@ class PreferencesRepository(private val context: Context) {
         accessibilityControlEnabled = prefs[Keys.ABILITY_ACCESSIBILITY_CONTROL] ?: false,
         learnSkillsEnabled = prefs[Keys.LEARN_SKILLS_ENABLED] ?: true,
         startOnBoot = prefs[Keys.START_ON_BOOT] ?: false,
+        buddyTouchThrough = prefs[Keys.BUDDY_TOUCH_THROUGH] ?: false,
       )
     }
 
@@ -150,6 +160,14 @@ class PreferencesRepository(private val context: Context) {
     context.roamiesDataStore.edit { it[Keys.CURSOR_SPEED] = speed.coerceIn(0.5f, 2.0f) }
   }
 
+  suspend fun setGyroscopicMode(mode: GyroscopicMode) {
+    context.roamiesDataStore.edit { it[Keys.GYROSCOPIC_MODE_ID] = mode.id }
+  }
+
+  suspend fun setWakeWordEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.WAKE_WORD_ENABLED] = enabled }
+  }
+
   suspend fun setScreenVisionEnabled(enabled: Boolean) {
     context.roamiesDataStore.edit { it[Keys.ABILITY_SCREEN_VISION] = enabled }
   }
@@ -176,5 +194,9 @@ class PreferencesRepository(private val context: Context) {
 
   suspend fun setStartOnBoot(enabled: Boolean) {
     context.roamiesDataStore.edit { it[Keys.START_ON_BOOT] = enabled }
+  }
+
+  suspend fun setBuddyTouchThrough(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.BUDDY_TOUCH_THROUGH] = enabled }
   }
 }

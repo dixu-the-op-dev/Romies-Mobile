@@ -91,6 +91,18 @@ object RuntimeOverlayBus {
   private val _tapHopTimestamp = MutableStateFlow(0L)
   val tapHopTimestamp: StateFlow<Long> = _tapHopTimestamp.asStateFlow()
 
+  private val _gyroLevel = MutableStateFlow(0f)
+  val gyroLevel: StateFlow<Float> = _gyroLevel.asStateFlow()
+
+  private val _gyroTiltX = MutableStateFlow(0f)
+  val gyroTiltX: StateFlow<Float> = _gyroTiltX.asStateFlow()
+
+  private val _gyroTiltY = MutableStateFlow(0f)
+  val gyroTiltY: StateFlow<Float> = _gyroTiltY.asStateFlow()
+
+  private val _wakeWordActive = MutableStateFlow(false)
+  val wakeWordActive: StateFlow<Boolean> = _wakeWordActive.asStateFlow()
+
   fun setOverlayState(state: OverlayRuntimeState) {
     _overlayState.value = state
   }
@@ -109,6 +121,16 @@ object RuntimeOverlayBus {
 
   fun clearDizzy() {
     _dizzyUntilMillis.value = 0L
+  }
+
+  fun setGyroTelemetry(level: Float, tiltX: Float, tiltY: Float) {
+    _gyroLevel.value = level.coerceIn(0f, 1f)
+    _gyroTiltX.value = tiltX.coerceIn(-1f, 1f)
+    _gyroTiltY.value = tiltY.coerceIn(-1f, 1f)
+  }
+
+  fun setWakeWordActive(active: Boolean) {
+    _wakeWordActive.value = active
   }
 
   fun setToolAnimation(animation: ToolUseAnimation) {

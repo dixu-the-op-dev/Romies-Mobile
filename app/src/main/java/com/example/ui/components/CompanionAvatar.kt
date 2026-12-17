@@ -75,6 +75,8 @@ fun CompanionAvatar(
   holdProgress: Float = 0f,
   wakeBurstTimestamp: Long = 0L,
   tapHopTimestamp: Long = 0L,
+  gyroTiltX: Float = 0f,
+  gyroTiltY: Float = 0f,
   modifier: Modifier = Modifier,
 ) {
   val transition = rememberInfiniteTransition(label = "companion_anim")
@@ -158,9 +160,10 @@ fun CompanionAvatar(
     }
   }
 
-  // One-shot 2x Shake Wake Burst (radial stars + celebratory double hop)
+  // One-shot Shake/Gyro Wake Pop-Up Burst (elastic scale 0.14 -> 1.24 -> 1.0 + double hop)
   val wakeBurstProgress = remember { Animatable(1f) }
   val wakeJumpY = remember { Animatable(0f) }
+  val wakePopScale = remember { Animatable(1f) }
   LaunchedEffect(wakeBurstTimestamp) {
     if (wakeBurstTimestamp > 0L) {
       launch {
@@ -168,7 +171,16 @@ fun CompanionAvatar(
         wakeBurstProgress.animateTo(1f, tween(1050, easing = FastOutSlowInEasing))
       }
       launch {
-        wakeJumpY.animateTo(-22f, tween(160, easing = FastOutSlowInEasing))
+        wakePopScale.snapTo(0.14f)
+        wakePopScale.animateTo(1.24f, tween(175, easing = FastOutSlowInEasing))
+        wakePopScale.animateTo(
+          1f,
+          spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        )
+      }
+      launch {
+        wakeJumpY.snapTo(18f)
+        wakeJumpY.animateTo(-28f, tween(170, easing = FastOutSlowInEasing))
         wakeJumpY.animateTo(0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
         wakeJumpY.animateTo(-12f, tween(120, easing = FastOutSlowInEasing))
         wakeJumpY.animateTo(0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
@@ -213,7 +225,9 @@ fun CompanionAvatar(
       } else null
     }
 
-  val totalLiftPx = floatBobPx + tapHopY.value + wakeJumpY.value
+  val gyroOffsetX = if (isSnoozing || isDizzy) 0f else gyroTiltX * 7f
+  val gyroOffsetY = if (isSnoozing || isDizzy) 0f else gyroTiltY * 5f
+  val totalLiftPx = floatBobPx + tapHopY.value + wakeJumpY.value + gyroOffsetY
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     modifier = modifier,
@@ -222,10 +236,13 @@ fun CompanionAvatar(
       modifier =
         Modifier.size(size)
           .graphicsLayer {
+            translationX = gyroOffsetX
             translationY = totalLiftPx
-            scaleX = tapScaleX.value * holdAnticipationScale
-            scaleY = tapScaleY.value * holdAnticipationScale
-            rotationZ = if (isDizzy) sin((phase * 3f).toDouble()).toFloat() * 14f else tiltDeg
+            scaleX = tapScaleX.value * holdAnticipationScale * wakePopScale.value
+            scaleY = tapScaleY.value * holdAnticipationScale * wakePopScale.value
+            rotationZ =
+              if (isDizzy) sin((phase * 3f).toDouble()).toFloat() * 14f
+              else tiltDeg + (if (isSnoozing) 0f else gyroTiltX * 5.5f)
           }
     ) {
     val activeAmp =

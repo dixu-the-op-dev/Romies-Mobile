@@ -261,6 +261,53 @@ enum class CursorMode {
   HIGHLIGHT_RING,
 }
 
+enum class GyroscopicMode(
+  val id: String,
+  val label: String,
+  val subtitle: String,
+  val gyroThresholdRadS: Float,
+  val singleFlickRadS: Float,
+  val accelThresholdMps2: Float,
+) {
+  GENTLE(
+    id = "gentle",
+    label = "Gentle",
+    subtitle = "Light wrist twist or soft shake wakes immediately",
+    gyroThresholdRadS = 2.1f,
+    singleFlickRadS = 4.4f,
+    accelThresholdMps2 = 4.8f,
+  ),
+  BALANCED(
+    id = "balanced",
+    label = "Balanced",
+    subtitle = "Gyroscope + accelerometer fusion (Recommended)",
+    gyroThresholdRadS = 3.1f,
+    singleFlickRadS = 6.2f,
+    accelThresholdMps2 = 6.5f,
+  ),
+  TURBO(
+    id = "turbo",
+    label = "Firm",
+    subtitle = "Requires deliberate firm shake (prevents pocket wakes)",
+    gyroThresholdRadS = 4.5f,
+    singleFlickRadS = 8.4f,
+    accelThresholdMps2 = 9.0f,
+  ),
+  OFF(
+    id = "off",
+    label = "Classic",
+    subtitle = "Accelerometer shake only (gyroscope tilt off)",
+    gyroThresholdRadS = Float.MAX_VALUE,
+    singleFlickRadS = Float.MAX_VALUE,
+    accelThresholdMps2 = 7.4f,
+  );
+
+  companion object {
+    fun fromId(id: String?): GyroscopicMode =
+      entries.firstOrNull { it.id == id } ?: BALANCED
+  }
+}
+
 data class WalkthroughStep(
   val stepNumber: Int,
   val title: String,
