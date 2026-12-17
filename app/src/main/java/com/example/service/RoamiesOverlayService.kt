@@ -1371,7 +1371,7 @@ class RoamiesOverlayService : Service() {
     serviceScope.launch {
       val prefs = app.repository.preferencesFlow.first()
       val providerKey = app.secureKeyStore.getKeyForProvider(prefs.llmProvider)
-      if (providerKey.isBlank() && prefs.llmProvider != LlmProvider.CUSTOM) {
+      if (providerKey.isBlank() && prefs.llmProvider != LlmProvider.CUSTOM && prefs.llmProvider != LlmProvider.GEMMA_ON_DEVICE) {
         RuntimeOverlayBus.setStatusBanner(
           "Add your ${prefs.llmProvider.displayName} API key in the Model section."
         )
@@ -1620,7 +1620,14 @@ class RoamiesOverlayService : Service() {
         } ?: mcpServers.first()
       RuntimeOverlayBus.setToolAnimation(ToolUseAnimation.WEB_MCP)
       app.mcpAndWebEngine
-        .callMcpTool(server.url, server.apiKey, mcpCall.toolName, mcpCall.argumentsJson)
+        .callMcpTool(
+          serverUrl = server.url,
+          apiKey = server.apiKey,
+          toolName = mcpCall.toolName,
+          argumentsJson = mcpCall.argumentsJson,
+          context = this@RoamiesOverlayService,
+          repository = app.repository,
+        )
         .onSuccess { out -> obsParts.add("MCP ${server.name}.${mcpCall.toolName}:\n$out") }
         .onFailure { err -> obsParts.add("MCP error: ${err.message}") }
     }

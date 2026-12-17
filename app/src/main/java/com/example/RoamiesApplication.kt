@@ -8,6 +8,8 @@ import android.os.Build
 import com.example.ai.GeminiApiClient
 import com.example.ai.LlmApiClient
 import com.example.ai.McpAndWebEngine
+import com.example.ai.McpCatalog
+import com.example.ai.OfflineGemmaEngine
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.RoamiesDatabase
 import com.example.data.local.SecureKeyStore
@@ -15,8 +17,16 @@ import com.example.data.repository.RoamiesRepository
 import com.example.reminders.ReminderScheduler
 import com.example.voice.SpeechVoiceController
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 class RoamiesApplication : Application() {
+  private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
   val database: RoamiesDatabase by lazy { RoamiesDatabase.getInstance(this) }
   val preferencesRepository: PreferencesRepository by lazy { PreferencesRepository(this) }
   val secureKeyStore: SecureKeyStore by lazy { SecureKeyStore(this) }
@@ -27,7 +37,8 @@ class RoamiesApplication : Application() {
       secureKeyStore = secureKeyStore,
     )
   }
-  val llmApiClient: LlmApiClient by lazy { LlmApiClient() }
+  val offlineGemmaEngine: OfflineGemmaEngine by lazy { OfflineGemmaEngine(this) }
+  val llmApiClient: LlmApiClient by lazy { LlmApiClient(offlineGemmaEngine) }
   val geminiApiClient: GeminiApiClient by lazy { GeminiApiClient() }
   val mcpAndWebEngine: McpAndWebEngine by lazy { McpAndWebEngine() }
   val voiceController: SpeechVoiceController by lazy {
@@ -39,6 +50,34 @@ class RoamiesApplication : Application() {
     super.onCreate()
     if (!isAccessibilityProcess()) {
       createNotificationChannels()
+      seedBuiltInMcpServersIfNeeded()
+    }
+  }
+
+  private fun seedBuiltInMcpServersIfNeeded() {
+    val prefs = getSharedPreferences("roamies_bootstrap", Context.MODE_PRIVATE)
+    if (prefs.getBoolean("builtin_mcp_seeded_v1", false)) return
+    appScope.launch {
+      runCatching {
+        val existingUrls =
+          database.roamiesDao().getEnabledMcpServersOnce().map { it.url }.toSet()
+        McpCatalog.presets
+          .filter { it.isBuiltInLocal && it.defaultUrl !in existingUrls }
+          .forEach { preset ->
+            val tools = mcpAndWebEngine.discoverMcpTools(preset.defaultUrl, "").getOrDefault(emptyList())
+            val arr = JSONArray()
+            tools.forEach { t ->
+              arr.put(JSONObject().put("name", t.name).put("description", t.description))
+            }
+            repository.addMcpServer(
+              name = preset.name,
+              url = preset.defaultUrl,
+              apiKey = "",
+              discoveredToolsJson = arr.toString(),
+            )
+          }
+        prefs.edit().putBoolean("builtin_mcp_seeded_v1", true).apply()
+      }
     }
   }
 

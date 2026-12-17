@@ -111,6 +111,10 @@ object WakeWordMatcher {
       AliasEntry("ollama", "Ollama", provider = LlmProvider.CUSTOM),
       AliasEntry("olama", "Ollama", provider = LlmProvider.CUSTOM),
       AliasEntry("qwen", "Qwen", provider = LlmProvider.CUSTOM),
+      AliasEntry("gemma 4", "Gemma 4 Offline", provider = LlmProvider.GEMMA_ON_DEVICE),
+      AliasEntry("gemma4", "Gemma 4 Offline", provider = LlmProvider.GEMMA_ON_DEVICE),
+      AliasEntry("gemma", "Gemma 4 Offline", provider = LlmProvider.GEMMA_ON_DEVICE),
+      AliasEntry("jemma", "Gemma 4 Offline", provider = LlmProvider.GEMMA_ON_DEVICE),
     )
 
   fun match(transcript: String): WakeWordMatch? {
@@ -189,6 +193,7 @@ object WakeWordMatcher {
       "Hey Groq / Grok",
       "Hey Claude",
       "Hey ChatGPT",
+      "Hey Gemma",
       "Hey Ollama",
     )
 }

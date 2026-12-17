@@ -1,6 +1,8 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -50,10 +52,31 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("abilities_subtab_routines").assertIsDisplayed()
     composeTestRule.onNodeWithTag("abilities_subtab_skills").assertIsDisplayed()
     composeTestRule.onNodeWithTag("toggle_screen_vision").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("panel_abilities").performScrollToNode(hasTestTag("mcp_catalog_card"))
+    composeTestRule.onNodeWithTag("mcp_filter_chatgpt").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mcp_filter_gemini").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mcp_filter_claude").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mcp_filter_holmes").assertIsDisplayed()
 
     composeTestRule.onNodeWithTag("nav_model").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("provider_chip_groq").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("provider_chip_gemma_on_device").performScrollTo().performClick()
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule
+        .onAllNodes(hasTestTag("offline_gemma_card"))
+        .fetchSemanticsNodes()
+        .isNotEmpty() ||
+        composeTestRule
+          .onNodeWithTag("provider_chip_gemma_on_device")
+          .fetchSemanticsNode()
+          .config
+          .getOrNull(SemanticsProperties.Selected) == true
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("panel_model").performScrollToNode(hasTestTag("offline_gemma_card"))
+    composeTestRule.onNodeWithTag("offline_gemma_card").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("download_offline_gemma-4-E2B-it").performScrollTo().assertIsDisplayed()
 
     composeTestRule.onNodeWithTag("nav_voice").performClick()
     composeTestRule.waitForIdle()

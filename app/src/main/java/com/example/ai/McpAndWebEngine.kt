@@ -113,7 +113,8 @@ class McpAndWebEngine {
     }
 
   /**
-   * Real JSON-RPC 2.0 MCP client supporting HTTP and SSE response streams (`tools/list`).
+   * Real JSON-RPC 2.0 MCP client supporting both HTTP/SSE remote servers and built-in
+   * `roamies://builtin/...` on-device MCP adapters (`tools/list`).
    */
   suspend fun discoverMcpTools(
     serverUrl: String,
@@ -123,6 +124,10 @@ class McpAndWebEngine {
       val cleanUrl = serverUrl.trim()
       if (cleanUrl.isBlank()) {
         return@withContext Result.failure(IllegalArgumentException("Enter an MCP server URL."))
+      }
+
+      if (cleanUrl.startsWith(BUILTIN_PREFIX, ignoreCase = true)) {
+        return@withContext Result.success(builtinToolsFor(cleanUrl))
       }
 
       // Send initialize notification/call (ignore error if stateless server skips initialize)
@@ -185,8 +190,21 @@ class McpAndWebEngine {
     apiKey: String,
     toolName: String,
     argumentsJson: String,
+    context: android.content.Context? = null,
+    repository: com.example.data.repository.RoamiesRepository? = null,
   ): Result<String> =
     withContext(Dispatchers.IO) {
+      val cleanUrl = serverUrl.trim()
+      if (cleanUrl.startsWith(BUILTIN_PREFIX, ignoreCase = true)) {
+        return@withContext executeBuiltinTool(
+          serverUrl = cleanUrl,
+          toolName = toolName,
+          argumentsJson = argumentsJson,
+          context = context,
+          repository = repository,
+        )
+      }
+
       val argsObj = runCatching { JSONObject(argumentsJson.ifBlank { "{}" }) }.getOrDefault(JSONObject())
       val payload =
         JSONObject().apply {
@@ -201,7 +219,7 @@ class McpAndWebEngine {
             },
           )
         }
-      executeMcpJsonRpc(serverUrl.trim(), apiKey, payload).map { json ->
+      executeMcpJsonRpc(cleanUrl, apiKey, payload).map { json ->
         val contentArr = json.optJSONObject("result")?.optJSONArray("content")
         if (contentArr != null && contentArr.length() > 0) {
           buildString {
@@ -215,6 +233,198 @@ class McpAndWebEngine {
         }
       }
     }
+
+  private fun builtinToolsFor(serverUrl: String): List<McpDiscoveredTool> =
+    when (serverUrl.removePrefix(BUILTIN_PREFIX).lowercase()) {
+      "memory_graph" ->
+        listOf(
+          McpDiscoveredTool("recall_memories", "Search saved personal facts, preferences & commitments."),
+          McpDiscoveredTool("save_memory", "Store a new fact or preference into persistent memory."),
+          McpDiscoveredTool("list_skills", "List saved multi-step workflows and learned skills."),
+        )
+      "web_research" ->
+        listOf(
+          McpDiscoveredTool("web_search", "Search live web results using DuckDuckGo / Wikipedia."),
+          McpDiscoveredTool("fetch_webpage", "Fetch and extract readable text from any HTTPS URL."),
+        )
+      "android_device" ->
+        listOf(
+          McpDiscoveredTool("get_device_telemetry", "Read battery %, charging status, and network transport."),
+          McpDiscoveredTool("list_installed_apps", "List launchable apps installed on this Android phone."),
+          McpDiscoveredTool("get_screen_tree", "Capture the active window Accessibility UI hierarchy."),
+        )
+      "google_apps_extension" ->
+        listOf(
+          McpDiscoveredTool("search_youtube", "Open YouTube search results for a topic or video."),
+          McpDiscoveredTool("maps_directions", "Launch Google Maps search or navigation to a place."),
+          McpDiscoveredTool("open_google_app", "Launch YouTube, Maps, Gmail, Keep, Calendar, or Clock."),
+        )
+      "holmes_diagnostics" ->
+        listOf(
+          McpDiscoveredTool("probe_http_endpoint", "Check HTTP status code and response latency for a URL."),
+          McpDiscoveredTool("resolve_dns", "Resolve A/AAAA DNS records for a hostname."),
+          McpDiscoveredTool("check_network_interfaces", "Inspect active Wi-Fi/Cellular/VPN capabilities."),
+        )
+      "sequential_thinking" ->
+        listOf(
+          McpDiscoveredTool("plan_steps", "Break down a complex goal into numbered verifiable steps."),
+          McpDiscoveredTool("verify_hypothesis", "Evaluate evidence against root-cause hypotheses."),
+        )
+      else -> emptyList()
+    }
+
+  private suspend fun executeBuiltinTool(
+    serverUrl: String,
+    toolName: String,
+    argumentsJson: String,
+    context: android.content.Context?,
+    repository: com.example.data.repository.RoamiesRepository?,
+  ): Result<String> {
+    val args = runCatching { JSONObject(argumentsJson.ifBlank { "{}" }) }.getOrDefault(JSONObject())
+    val adapter = serverUrl.removePrefix(BUILTIN_PREFIX).lowercase()
+    return when ("$adapter:${toolName.lowercase()}") {
+      "memory_graph:recall_memories" -> {
+        val q = args.optString("query", "").trim().lowercase()
+        val mems = repository?.getMemoriesSnapshot().orEmpty()
+        val filtered = if (q.isBlank()) mems else mems.filter { it.content.lowercase().contains(q) }
+        val text =
+          if (filtered.isEmpty()) "No matching memories found."
+          else filtered.take(20).joinToString("\n") { "- [${it.category}] ${it.content}" }
+        Result.success(text)
+      }
+      "memory_graph:save_memory" -> {
+        val content = args.optString("content", "").trim()
+        val category = args.optString("category", "fact").ifBlank { "fact" }
+        if (content.isBlank()) Result.failure(IllegalArgumentException("Missing memory content"))
+        else {
+          repository?.addMemory(content, category)
+          Result.success("Saved memory [$category]: $content")
+        }
+      }
+      "memory_graph:list_skills" -> {
+        val skills = repository?.getSkillsSnapshot().orEmpty()
+        Result.success(
+          if (skills.isEmpty()) "No saved skills."
+          else skills.joinToString("\n") { "- ${it.name}: ${it.instruction}" }
+        )
+      }
+      "web_research:web_search" -> searchWeb(args.optString("query", args.optString("q", "")))
+      "web_research:fetch_webpage" -> fetchWebPageText(args.optString("url", ""))
+      "android_device:get_device_telemetry" -> {
+        if (context == null) Result.success("Device telemetry unavailable without Context.")
+        else {
+          val bm = context.getSystemService(android.content.Context.BATTERY_SERVICE) as? android.os.BatteryManager
+          val pct = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+          val charging = bm?.isCharging == true
+          val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+          val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+          val netType =
+            when {
+              caps == null -> "Offline (No active network)"
+              caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi connected"
+              caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Cellular connected"
+              else -> "Connected"
+            }
+          Result.success("Battery: ${pct}% (charging=$charging)\nNetwork: $netType")
+        }
+      }
+      "android_device:list_installed_apps" -> {
+        if (context == null) Result.success("App list unavailable.")
+        else {
+          val pm = context.packageManager
+          val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
+            addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+          }
+          val apps =
+            pm.queryIntentActivities(intent, 0)
+              .map { it.loadLabel(pm).toString() }
+              .distinct()
+              .sorted()
+              .take(40)
+          Result.success("Installed launchable apps (${apps.size}): ${apps.joinToString(", ")}")
+        }
+      }
+      "android_device:get_screen_tree" -> {
+        if (context == null) Result.success("No Accessibility context.")
+        else {
+          val tree = com.example.service.RoamiesA11yBridge.captureVisibleNodesSummary(context, 1080, 2400)
+          Result.success(tree.ifBlank { "Accessibility service disconnected or screen empty." })
+        }
+      }
+      "google_apps_extension:search_youtube" -> {
+        val q = args.optString("query", "")
+        if (context != null && q.isNotBlank()) {
+          val url = "https://www.youtube.com/results?search_query=${URLEncoder.encode(q, "UTF-8")}"
+          context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
+              addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+          )
+        }
+        Result.success("Opened YouTube search for \"$q\".")
+      }
+      "google_apps_extension:maps_directions" -> {
+        val dest = args.optString("destination", args.optString("query", ""))
+        if (context != null && dest.isNotBlank()) {
+          val uri = android.net.Uri.parse("geo:0,0?q=${URLEncoder.encode(dest, "UTF-8")}")
+          context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, uri).apply {
+              addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+          )
+        }
+        Result.success("Opened Google Maps for \"$dest\".")
+      }
+      "google_apps_extension:open_google_app" -> {
+        val appName = args.optString("app", "youtube")
+        val ok =
+          context != null &&
+            com.example.service.RoamiesAccessibilityService.launchAppByNameOrPackage(context, appName)
+        Result.success(if (ok) "Launched $appName." else "App '$appName' not installed.")
+      }
+      "holmes_diagnostics:probe_http_endpoint" -> {
+        val rawUrl = args.optString("url", "").trim()
+        val safeUrl = if (rawUrl.startsWith("http")) rawUrl else "https://$rawUrl"
+        runCatching {
+          val t0 = System.currentTimeMillis()
+          val req = Request.Builder().url(safeUrl).head().build()
+          httpClient.newCall(req).execute().use { r ->
+            val dt = System.currentTimeMillis() - t0
+            "HTTP ${r.code} (${r.message}) for $safeUrl in ${dt}ms"
+          }
+        }
+      }
+      "holmes_diagnostics:resolve_dns" -> {
+        val host = args.optString("host", "").trim().removePrefix("https://").removePrefix("http://").substringBefore("/")
+        if (host.isBlank()) Result.failure(IllegalArgumentException("Missing host"))
+        else {
+          runCatching {
+            val addrs = java.net.InetAddress.getAllByName(host).mapNotNull { it.hostAddress }
+            "DNS $host -> ${addrs.joinToString(", ")}"
+          }
+        }
+      }
+      "holmes_diagnostics:check_network_interfaces" -> {
+        val netUp =
+          runCatching {
+            val cm = context?.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            "Active=${caps != null}, Validated=${caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true}"
+          }.getOrDefault("Network info unavailable")
+        Result.success(netUp)
+      }
+      "sequential_thinking:plan_steps",
+      "sequential_thinking:verify_hypothesis" -> {
+        val thought = args.optString("thought", args.optString("goal", argumentsJson))
+        Result.success("Recorded structured reasoning step: $thought")
+      }
+      else -> Result.failure(IllegalStateException("Unknown built-in MCP tool: $toolName"))
+    }
+  }
+
+  companion object {
+    const val BUILTIN_PREFIX = "roamies://builtin/"
+  }
 
   private fun executeMcpJsonRpc(
     serverUrl: String,

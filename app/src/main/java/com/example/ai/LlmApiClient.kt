@@ -31,7 +31,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-class LlmApiClient {
+class LlmApiClient(
+  private val offlineGemmaEngine: OfflineGemmaEngine? = null,
+) {
   private val httpClient =
     OkHttpClient.Builder()
       .connectTimeout(20, TimeUnit.SECONDS)
@@ -49,13 +51,16 @@ class LlmApiClient {
   ): Result<String> =
     withContext(Dispatchers.IO) {
       val trimmedKey = apiKey.trim()
-      if (trimmedKey.isBlank() && provider != LlmProvider.CUSTOM) {
+      if (trimmedKey.isBlank() && provider != LlmProvider.CUSTOM && provider != LlmProvider.GEMMA_ON_DEVICE) {
         return@withContext Result.failure(
           IllegalArgumentException("Enter an API key for ${provider.displayName} first.")
         )
       }
 
       return@withContext when (provider) {
+        LlmProvider.GEMMA_ON_DEVICE ->
+          offlineGemmaEngine?.testOfflineModel(modelId)
+            ?: Result.failure(IllegalStateException("Offline Gemma engine unavailable."))
         LlmProvider.GEMINI -> testGeminiText(trimmedKey, modelId)
         LlmProvider.ANTHROPIC -> testAnthropic(trimmedKey, modelId)
         LlmProvider.GROQ,
@@ -87,12 +92,47 @@ class LlmApiClient {
     withContext(Dispatchers.IO) {
       val provider = preferences.llmProvider
       val trimmedKey = apiKey.trim()
-      if (trimmedKey.isBlank() && provider != LlmProvider.CUSTOM) {
+      if (trimmedKey.isBlank() && provider != LlmProvider.CUSTOM && provider != LlmProvider.GEMMA_ON_DEVICE) {
         return@withContext Result.failure(
           IllegalStateException(
             "${provider.displayName} API key is missing. Add it in the Model page."
           )
         )
+      }
+
+      if (provider == LlmProvider.GEMMA_ON_DEVICE) {
+        val engine =
+          offlineGemmaEngine
+            ?: return@withContext Result.failure(IllegalStateException("Offline Gemma engine unavailable."))
+        val offlineSystem =
+          buildCompactOfflinePrompt(
+            prefs = preferences,
+            memories = memories,
+            skills = skills,
+            mcpServers = mcpServers,
+            accessibilitySummary = accessibilityTreeSummary,
+          )
+        val offlineHistory =
+          recentMessages.takeLast(3).joinToString("\n") { msg ->
+            "${if (msg.role == "user") "User" else "Assistant"}: ${msg.text.take(180)}"
+          }
+        val promptWithContext =
+          buildString {
+            if (offlineHistory.isNotBlank()) {
+              append("Recent turns:\n$offlineHistory\n\n")
+            }
+            append("User: $userPrompt")
+            if (!toolObservation.isNullOrBlank()) {
+              append("\n\nTool output:\n${toolObservation.take(900)}\nSummarize concisely in JSON.")
+            }
+          }
+        return@withContext engine
+          .generateOffline(
+            modelId = preferences.modelId,
+            systemPrompt = offlineSystem,
+            userPrompt = promptWithContext,
+          )
+          .map { raw -> parseStructuredResponse(raw) }
       }
 
       val systemPrompt =
@@ -112,6 +152,8 @@ class LlmApiClient {
       val hasImage = screenshotJpegBytes != null && screenshotJpegBytes.isNotEmpty()
 
       return@withContext when (provider) {
+        LlmProvider.GEMMA_ON_DEVICE ->
+          Result.failure(IllegalStateException("Handled offline above."))
         LlmProvider.GEMINI ->
           callGeminiGenerate(
             apiKey = trimmedKey,
@@ -724,6 +766,40 @@ class LlmApiClient {
     """.trimIndent()
   }
 
+  private fun buildCompactOfflinePrompt(
+    prefs: RoamiesPreferences,
+    memories: List<MemoryEntity>,
+    skills: List<SkillEntity>,
+    mcpServers: List<McpServerEntity>,
+    accessibilitySummary: String?,
+  ): String {
+    val memText =
+      if (memories.isEmpty()) "None"
+      else memories.take(6).joinToString("; ") { it.content.take(80) }
+    val skillText =
+      if (skills.isEmpty()) "None"
+      else skills.take(5).joinToString("; ") { "${it.name}: ${it.instruction.take(60)}" }
+    val localTools =
+      mcpServers
+        .filter { it.url.startsWith("roamies://") }
+        .take(5)
+        .joinToString("; ") { "${it.name} (${it.discoveredToolsJson.take(90)})" }
+        .ifBlank { "Memory & Android Telemetry built-in" }
+    val uiSnippet =
+      if (accessibilitySummary.isNullOrBlank()) ""
+      else "\nVisible UI (0..1000):\n${accessibilitySummary.take(900)}"
+
+    return """
+      You are ${prefs.character.displayName}, an on-device offline Android companion (Gemma 4).
+      Hands=${prefs.accessibilityControlEnabled}, OpenApps=${prefs.openAppsUrlsEnabled}, Memory=${prefs.remindersMemoryEnabled}.
+      Memories: $memText
+      Skills: $skillText
+      Offline MCP: $localTools$uiSnippet
+      Reply with a valid JSON object (or brief answer) matching:
+      {"mode":"explain"|"act"|"chat","spokenSummary":"short 1-2 sentence reply","explainCard":{"cardType":"summary","title":"Roamies Offline","summary":"..."},"deviceActions":[{"actionType":"tap"|"set_text"|"back"|"home"|"open_app","targetLabel":"","value":"","x":500,"y":500}],"continueObserving":false}
+    """.trimIndent()
+  }
+
   private fun extractOpenAiText(raw: String): String =
     try {
       val choices = JSONObject(raw).optJSONArray("choices") ?: return ""
@@ -775,8 +851,16 @@ class LlmApiClient {
     }
 
   private fun parseStructuredResponse(rawText: String): StructuredBuddyResponse {
-    val cleaned =
-      rawText.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+    var cleaned =
+      rawText
+        .replace(Regex("```json\\s*", RegexOption.IGNORE_CASE), "")
+        .replace("```", "")
+        .trim()
+    val firstBrace = cleaned.indexOf('{')
+    val lastBrace = cleaned.lastIndexOf('}')
+    if (firstBrace >= 0 && lastBrace > firstBrace && (!cleaned.startsWith("{") || !cleaned.endsWith("}"))) {
+      cleaned = cleaned.substring(firstBrace, lastBrace + 1)
+    }
 
     return try {
       val obj = JSONObject(cleaned)

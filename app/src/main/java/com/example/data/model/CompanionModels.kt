@@ -229,6 +229,13 @@ enum class LlmProvider(
     defaultModel = "qwen3-vl:8b",
     suggestedModels = listOf("qwen3-vl:8b", "qwen3.5:9b", "llama3.2-vision", "qwen2.5-vl"),
     defaultBaseUrl = "http://127.0.0.1:11434/v1",
+  ),
+  GEMMA_ON_DEVICE(
+    id = "gemma_on_device",
+    displayName = "Gemma 4 Offline",
+    defaultModel = "gemma-4-E2B-it",
+    suggestedModels = listOf("gemma-4-E2B-it", "gemma-4-E4B-it", "Qwen3-0.6B"),
+    defaultBaseUrl = "offline://litert-lm",
   );
 
   companion object {

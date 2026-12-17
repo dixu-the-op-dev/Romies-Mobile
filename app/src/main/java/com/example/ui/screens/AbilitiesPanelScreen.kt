@@ -5,17 +5,25 @@ import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -26,8 +34,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,11 +51,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.ai.McpCatalog
+import com.example.ai.McpConnectorPreset
+import com.example.ai.McpEcosystem
 import com.example.data.local.McpServerEntity
 import com.example.data.local.ReminderEntity
 import com.example.data.local.RoamiesPreferences
 import com.example.data.local.SkillEntity
 import com.example.ui.PermissionStatus
+import com.example.ui.theme.SuccessGreen
 import org.json.JSONArray
 
 private enum class AbilitiesSubTab(val id: String, val label: String) {
@@ -54,6 +68,7 @@ private enum class AbilitiesSubTab(val id: String, val label: String) {
   SKILLS("skills", "Skills"),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AbilitiesPanelScreen(
   preferences: RoamiesPreferences,
@@ -74,6 +89,7 @@ fun AbilitiesPanelScreen(
   onAddSkill: (name: String, instruction: String) -> Unit,
   onDeleteSkill: (Long) -> Unit,
   onAddMcpServer: (name: String, url: String, apiKey: String) -> Unit,
+  onConnectPresetMcpServer: (McpConnectorPreset, String, String) -> Unit = { _, _, _ -> },
   onRefreshMcpTools: (McpServerEntity) -> Unit,
   onToggleMcpServer: (McpServerEntity) -> Unit,
   onDeleteMcpServer: (Long) -> Unit,
@@ -92,6 +108,65 @@ fun AbilitiesPanelScreen(
   var mcpName by remember { mutableStateOf("") }
   var mcpUrl by remember { mutableStateOf("") }
   var mcpKey by remember { mutableStateOf("") }
+  var selectedEcosystem by remember { mutableStateOf(McpEcosystem.ALL) }
+  var catalogQuery by remember { mutableStateOf("") }
+  var configuringPreset by remember { mutableStateOf<McpConnectorPreset?>(null) }
+
+  configuringPreset?.let { preset ->
+    val existing =
+      mcpServers.firstOrNull {
+        it.url.equals(preset.defaultUrl, ignoreCase = true) ||
+          it.name.equals(preset.name, ignoreCase = true)
+      }
+    var dialogUrl by remember(preset.id) { mutableStateOf(existing?.url ?: preset.defaultUrl) }
+    var dialogKey by remember(preset.id) { mutableStateOf(existing?.apiKey ?: "") }
+
+    AlertDialog(
+      onDismissRequest = { configuringPreset = null },
+      title = { Text(preset.name, fontWeight = FontWeight.Bold) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Text(preset.description, style = MaterialTheme.typography.bodySmall)
+          Text(
+            text = preset.authHint,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          OutlinedTextField(
+            value = dialogUrl,
+            onValueChange = { dialogUrl = it },
+            label = { Text("MCP HTTP/SSE Endpoint URL") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("mcp_dialog_url_input"),
+          )
+          OutlinedTextField(
+            value = dialogKey,
+            onValueChange = { dialogKey = it },
+            label = { Text("Bearer / PAT / API Key") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("mcp_dialog_token_input"),
+          )
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            onConnectPresetMcpServer(preset, dialogUrl, dialogKey)
+            configuringPreset = null
+          },
+          modifier = Modifier.testTag("mcp_dialog_confirm_btn"),
+        ) {
+          Text("Connect & Discover")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { configuringPreset = null }) {
+          Text("Cancel")
+        }
+      },
+    )
+  }
 
   LazyColumn(
     modifier = Modifier.fillMaxSize().testTag("panel_abilities"),
@@ -207,6 +282,175 @@ fun AbilitiesPanelScreen(
               testTag = "toggle_reminders_memory",
               onCheckedChange = onToggleRemindersMemory,
             )
+          }
+        }
+
+        item {
+          val filteredPresets =
+            remember(selectedEcosystem, catalogQuery) {
+              val q = catalogQuery.trim().lowercase()
+              McpCatalog.filterByEcosystem(selectedEcosystem).filter { preset ->
+                q.isEmpty() ||
+                  preset.name.lowercase().contains(q) ||
+                  preset.description.lowercase().contains(q) ||
+                  preset.sampleTools.any { it.lowercase().contains(q) }
+              }
+            }
+
+          PanelCard(modifier = Modifier.testTag("mcp_catalog_card")) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Hub,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                  text = "All AI Connectors & MCPs",
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = FontWeight.Bold,
+                )
+              }
+              StatusChip(
+                granted = true,
+                positiveLabel = "${McpCatalog.presets.size} Integrations",
+                negativeLabel = "",
+              )
+            }
+            Text(
+              text = "Built-in ChatGPT, Gemini, Claude & Holmes AI integrations. Instant servers work natively on-device; remote servers connect via HTTP/SSE MCP.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            OutlinedTextField(
+              value = catalogQuery,
+              onValueChange = { catalogQuery = it },
+              label = { Text("Search connectors (GitHub, Datadog, K8s, Notion...)") },
+              leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth().testTag("mcp_catalog_search"),
+            )
+
+            FlowRow(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              McpEcosystem.entries.forEach { eco ->
+                FilterChip(
+                  selected = selectedEcosystem == eco,
+                  onClick = { selectedEcosystem = eco },
+                  label = { Text(eco.label) },
+                  modifier = Modifier.testTag("mcp_filter_${eco.id}"),
+                )
+              }
+            }
+
+            filteredPresets.forEach { preset ->
+              val existingServer =
+                mcpServers.firstOrNull {
+                  it.url.equals(preset.defaultUrl, ignoreCase = true) ||
+                    it.name.equals(preset.name, ignoreCase = true)
+                }
+              val isConnected = existingServer?.isEnabled == true
+
+              HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+              Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = preset.name,
+                      style = MaterialTheme.typography.bodyLarge,
+                      fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                      text = preset.ecosystemBadges,
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.primary,
+                    )
+                  }
+                  if (isConnected) {
+                    Surface(
+                      shape = RoundedCornerShape(999.dp),
+                      color = SuccessGreen.copy(alpha = 0.14f),
+                    ) {
+                      Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Default.CheckCircle,
+                          contentDescription = null,
+                          tint = SuccessGreen,
+                          modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                          text = "Active",
+                          style = MaterialTheme.typography.labelSmall,
+                          color = SuccessGreen,
+                        )
+                      }
+                    }
+                  }
+                }
+                Text(
+                  text = preset.description,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text = "Tools: ${preset.sampleTools.joinToString(", ")}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.End,
+                ) {
+                  if (isConnected && preset.isBuiltInLocal) {
+                    OutlinedButton(
+                      onClick = { existingServer?.let(onToggleMcpServer) },
+                      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                      modifier = Modifier.testTag("mcp_preset_btn_${preset.id}"),
+                    ) {
+                      Text("Enabled (Tap to Pause)")
+                    }
+                  } else if (!preset.requiresAuth && !isConnected) {
+                    Button(
+                      onClick = { onConnectPresetMcpServer(preset, preset.defaultUrl, "") },
+                      enabled = !isDiscoveringMcp,
+                      modifier = Modifier.testTag("mcp_preset_btn_${preset.id}"),
+                    ) {
+                      Text("Enable Now")
+                    }
+                  } else {
+                    OutlinedButton(
+                      onClick = { configuringPreset = preset },
+                      border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                      modifier = Modifier.testTag("mcp_preset_btn_${preset.id}"),
+                    ) {
+                      Text(if (isConnected) "Reconfigure" else "Configure")
+                    }
+                  }
+                }
+              }
+            }
           }
         }
 

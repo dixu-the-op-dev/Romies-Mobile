@@ -19,6 +19,7 @@ data class ApiKeyState(
   val customApiKey: String = "",
   val fishAudioApiKey: String = "",
   val fishAudioReferenceId: String = "",
+  val huggingFaceToken: String = "",
 ) {
   fun keyForProvider(provider: LlmProvider): String =
     when (provider) {
@@ -28,6 +29,7 @@ data class ApiKeyState(
       LlmProvider.ANTHROPIC -> anthropicApiKey
       LlmProvider.GROK_XAI -> grokXaiApiKey
       LlmProvider.CUSTOM -> customApiKey
+      LlmProvider.GEMMA_ON_DEVICE -> huggingFaceToken
     }
 }
 
@@ -93,6 +95,7 @@ class SecureKeyStore(context: Context) {
       customApiKey = cleanKey(prefs.getString(KEY_CUSTOM, "")),
       fishAudioApiKey = cleanKey(prefs.getString(KEY_FISH_AUDIO, "")),
       fishAudioReferenceId = cleanKey(prefs.getString(KEY_FISH_REF_ID, "")),
+      huggingFaceToken = cleanKey(prefs.getString(KEY_HF_TOKEN, "")),
     )
   }
 
@@ -106,10 +109,13 @@ class SecureKeyStore(context: Context) {
         LlmProvider.ANTHROPIC -> KEY_ANTHROPIC
         LlmProvider.GROK_XAI -> KEY_GROK_XAI
         LlmProvider.CUSTOM -> KEY_CUSTOM
+        LlmProvider.GEMMA_ON_DEVICE -> KEY_HF_TOKEN
       }
     prefs.edit().putString(prefKey, trimmed).apply()
     _keyState.value = loadStateSafe()
   }
+
+  fun saveHuggingFaceToken(token: String) = saveProviderKey(LlmProvider.GEMMA_ON_DEVICE, token)
 
   fun saveGeminiApiKey(key: String) = saveProviderKey(LlmProvider.GEMINI, key)
 
@@ -130,6 +136,8 @@ class SecureKeyStore(context: Context) {
 
   fun getFishAudioReferenceId(): String = _keyState.value.fishAudioReferenceId
 
+  fun getHuggingFaceToken(): String = _keyState.value.huggingFaceToken
+
   companion object {
     private const val PREFS_FILE = "roamies_secure_keys"
     private const val KEY_GROQ = "groq_api_key"
@@ -140,5 +148,6 @@ class SecureKeyStore(context: Context) {
     private const val KEY_CUSTOM = "custom_api_key"
     private const val KEY_FISH_AUDIO = "fish_audio_api_key"
     private const val KEY_FISH_REF_ID = "fish_audio_reference_id"
+    private const val KEY_HF_TOKEN = "hf_read_token"
   }
 }

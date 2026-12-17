@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
       val skills by viewModel.skills.collectAsStateWithLifecycle()
       val mcpServers by viewModel.mcpServers.collectAsStateWithLifecycle()
       val isDiscoveringMcp by viewModel.isDiscoveringMcp.collectAsStateWithLifecycle()
+      val offlineStatus by viewModel.offlineModelStatus.collectAsStateWithLifecycle()
       val recentChats by viewModel.recentChats.collectAsStateWithLifecycle()
       val notice by viewModel.uiNotice.collectAsStateWithLifecycle()
 
@@ -165,6 +166,7 @@ class MainActivity : ComponentActivity() {
               onAddSkill = viewModel::addSkill,
               onDeleteSkill = viewModel::deleteSkill,
               onAddMcpServer = viewModel::addAndDiscoverMcpServer,
+              onConnectPresetMcpServer = viewModel::connectPresetMcpServer,
               onRefreshMcpTools = viewModel::refreshMcpServerTools,
               onToggleMcpServer = viewModel::toggleMcpServer,
               onDeleteMcpServer = viewModel::deleteMcpServer,
@@ -175,11 +177,15 @@ class MainActivity : ComponentActivity() {
               preferences = preferences,
               apiKeys = apiKeys,
               modelTestState = modelTestState,
+              offlineStatus = offlineStatus,
               onSelectProvider = viewModel::setLlmProvider,
               onSelectModelId = viewModel::setModelId,
               onSetCustomBaseUrl = viewModel::setCustomBaseUrl,
               onSaveProviderKey = viewModel::saveProviderKey,
               onTestConnection = viewModel::testModelConnection,
+              onDownloadOfflineModel = viewModel::downloadOfflineModel,
+              onImportOfflineModel = viewModel::importOfflineModel,
+              onDeleteOfflineModel = viewModel::deleteOfflineModel,
             )
           },
           voiceContent = {

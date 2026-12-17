@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
@@ -14,6 +15,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.RoamiesApplication
+import com.example.ai.McpConnectorPreset
+import com.example.ai.OfflineGemmaVariant
+import com.example.ai.OfflineModelStatus
 import com.example.data.RuntimeOverlayBus
 import com.example.data.local.ApiKeyState
 import com.example.data.local.ChatMessageEntity
@@ -114,6 +118,8 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
   private val _isDiscoveringMcp = MutableStateFlow(false)
   val isDiscoveringMcp: StateFlow<Boolean> = _isDiscoveringMcp.asStateFlow()
 
+  val offlineModelStatus: StateFlow<OfflineModelStatus> = app.offlineGemmaEngine.status
+
   private val _uiNotice = MutableStateFlow<String?>(null)
   val uiNotice: StateFlow<String?> = _uiNotice.asStateFlow()
 
@@ -190,7 +196,54 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
   fun saveProviderKey(provider: LlmProvider, key: String) {
     repo.secureKeyStore.saveProviderKey(provider, key)
     _modelTestState.value = ConnectionTestState.Idle
-    _uiNotice.value = "${provider.displayName} API key saved securely."
+    _uiNotice.value =
+      if (provider == LlmProvider.GEMMA_ON_DEVICE) "Hugging Face token saved securely."
+      else "${provider.displayName} API key saved securely."
+  }
+
+  fun downloadOfflineModel(variant: OfflineGemmaVariant, hfToken: String) {
+    val cleanToken = hfToken.trim()
+    if (cleanToken.isNotEmpty()) {
+      repo.secureKeyStore.saveHuggingFaceToken(cleanToken)
+    }
+    viewModelScope.launch {
+      _modelTestState.value = ConnectionTestState.Idle
+      val effectiveToken = cleanToken.ifBlank { repo.secureKeyStore.getHuggingFaceToken() }
+      val result = app.offlineGemmaEngine.downloadModel(variant, effectiveToken)
+      result.fold(
+        onSuccess = { file ->
+          repo.preferencesRepository.setLlmProvider(LlmProvider.GEMMA_ON_DEVICE)
+          repo.preferencesRepository.setModelId(variant.id)
+          _uiNotice.value = "${variant.displayName} ready offline (${file.length() / (1024 * 1024)} MB)."
+        },
+        onFailure = { err ->
+          _uiNotice.value = err.message ?: "Offline download failed."
+        },
+      )
+    }
+  }
+
+  fun importOfflineModel(uri: Uri, variant: OfflineGemmaVariant) {
+    viewModelScope.launch {
+      _modelTestState.value = ConnectionTestState.Idle
+      app.offlineGemmaEngine.importLocalModelUri(uri, variant).fold(
+        onSuccess = { file ->
+          repo.preferencesRepository.setLlmProvider(LlmProvider.GEMMA_ON_DEVICE)
+          repo.preferencesRepository.setModelId(variant.id)
+          _uiNotice.value = "Imported ${variant.fileName} (${file.length() / (1024 * 1024)} MB) for offline use."
+        },
+        onFailure = { err ->
+          _uiNotice.value = err.message ?: "Failed to import .litertlm model."
+        },
+      )
+    }
+  }
+
+  fun deleteOfflineModel(variant: OfflineGemmaVariant) {
+    viewModelScope.launch {
+      app.offlineGemmaEngine.deleteModel(variant)
+      _uiNotice.value = "Removed ${variant.fileName} from device storage."
+    }
   }
 
   fun saveGeminiSpeechKey(key: String) {
@@ -341,7 +394,7 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
     if (clean.isEmpty()) return
     val prefs = preferences.value
     val providerKey = repo.secureKeyStore.getKeyForProvider(prefs.llmProvider)
-    if (providerKey.isBlank() && prefs.llmProvider != LlmProvider.CUSTOM) {
+    if (providerKey.isBlank() && prefs.llmProvider != LlmProvider.CUSTOM && prefs.llmProvider != LlmProvider.GEMMA_ON_DEVICE) {
       _uiNotice.value = "Add your ${prefs.llmProvider.displayName} API key in the Model section."
       return
     }
@@ -447,7 +500,14 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
             it.discoveredToolsJson.contains(call.toolName, ignoreCase = true)
         } ?: enabledMcp.first()
       app.mcpAndWebEngine
-        .callMcpTool(srv.url, srv.apiKey, call.toolName, call.argumentsJson)
+        .callMcpTool(
+          serverUrl = srv.url,
+          apiKey = srv.apiKey,
+          toolName = call.toolName,
+          argumentsJson = call.argumentsJson,
+          context = app,
+          repository = repo,
+        )
         .onSuccess { parts.add("MCP ${srv.name}.${call.toolName}:\n$it") }
         .onFailure { parts.add("MCP error: ${it.message}") }
     }
@@ -516,6 +576,61 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
         onFailure = { err ->
           repo.addMcpServer(cleanName, cleanUrl, apiKey.trim(), "[]")
           _uiNotice.value = "Saved $cleanName (tool discovery note: ${err.message})."
+        },
+      )
+    }
+  }
+
+  fun connectPresetMcpServer(
+    preset: McpConnectorPreset,
+    customUrl: String,
+    apiKey: String,
+  ) {
+    val targetUrl = customUrl.trim().ifBlank { preset.defaultUrl }
+    val cleanKey = apiKey.trim()
+    viewModelScope.launch {
+      _isDiscoveringMcp.value = true
+      val res = app.mcpAndWebEngine.discoverMcpTools(targetUrl, cleanKey)
+      _isDiscoveringMcp.value = false
+      val toolsArr = JSONArray()
+      res.onSuccess { tools ->
+        tools.forEach { t ->
+          toolsArr.put(JSONObject().put("name", t.name).put("description", t.description))
+        }
+      }
+      if (toolsArr.length() == 0) {
+        preset.sampleTools.forEach { toolName ->
+          toolsArr.put(JSONObject().put("name", toolName).put("description", preset.description))
+        }
+      }
+      val existing =
+        mcpServers.value.firstOrNull {
+          it.url.equals(targetUrl, ignoreCase = true) ||
+            it.name.equals(preset.name, ignoreCase = true)
+        }
+      if (existing != null) {
+        repo.updateMcpServer(
+          existing.copy(
+            url = targetUrl,
+            apiKey = cleanKey,
+            isEnabled = true,
+            discoveredToolsJson = toolsArr.toString(),
+          )
+        )
+      } else {
+        repo.addMcpServer(
+          name = preset.name,
+          url = targetUrl,
+          apiKey = cleanKey,
+          discoveredToolsJson = toolsArr.toString(),
+        )
+      }
+      res.fold(
+        onSuccess = { tools ->
+          _uiNotice.value = "${preset.name} active • ${tools.size} tool(s) ready."
+        },
+        onFailure = { err ->
+          _uiNotice.value = "Saved ${preset.name} (${err.message ?: "check URL / auth"})."
         },
       )
     }

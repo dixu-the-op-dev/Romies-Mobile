@@ -5,6 +5,9 @@ import com.example.ai.GeminiApiClient
 import com.example.ai.GeneratedImageResult
 import com.example.ai.LlmApiClient
 import com.example.ai.McpAndWebEngine
+import com.example.ai.McpCatalog
+import com.example.ai.McpEcosystem
+import com.example.ai.OfflineGemmaVariant
 import com.example.data.FlingParticle
 import com.example.data.RuntimeOverlayBus
 import com.example.data.local.RoamiesPreferences
@@ -45,7 +48,11 @@ class ExampleUnitTest {
     assertEquals(84, BuddySize.LARGE.dpValue)
     assertEquals(LlmProvider.GROQ, LlmProvider.fromId(null))
     assertEquals("meta-llama/llama-4-scout-17b-16e-instruct", LlmProvider.GROQ.defaultModel)
-    assertEquals(6, LlmProvider.entries.size)
+    assertEquals(7, LlmProvider.entries.size)
+    assertEquals("gemma-4-E2B-it", LlmProvider.GEMMA_ON_DEVICE.defaultModel)
+    assertEquals(3, OfflineGemmaVariant.entries.size)
+    assertEquals(OfflineGemmaVariant.GEMMA_4_E2B, OfflineGemmaVariant.fromId("gemma-4-E2B-it"))
+    assertEquals("gemma-4-E4B-it.litertlm", OfflineGemmaVariant.GEMMA_4_E4B.fileName)
     assertEquals(4, ToolUseAnimation.entries.size)
     assertEquals(5, CursorMode.entries.size)
     assertEquals(1.0f, RoamiesPreferences().cursorSpeed, 0.001f)
@@ -124,10 +131,27 @@ class ExampleUnitTest {
     assertEquals(LlmProvider.ANTHROPIC, WakeWordMatcher.match("Hey Claude")?.providerMatch)
     assertEquals(LlmProvider.OPENAI, WakeWordMatcher.match("Hey ChatGPT")?.providerMatch)
     assertEquals(LlmProvider.CUSTOM, WakeWordMatcher.match("Hey Ollama")?.providerMatch)
+    assertEquals(LlmProvider.GEMMA_ON_DEVICE, WakeWordMatcher.match("Hey Gemma")?.providerMatch)
+    assertEquals(LlmProvider.GEMMA_ON_DEVICE, WakeWordMatcher.match("Hey Gemma 4 explain this")?.providerMatch)
 
     // Ensure everyday speech without wake trigger does not false-wake
     assertNull(WakeWordMatcher.match("hello world what is the weather today"))
     assertNull(WakeWordMatcher.match("play some ultra bass music"))
+  }
+
+  @Test
+  fun mcpCatalog_coversChatGptGeminiClaudeAndHolmesEcosystems() = kotlinx.coroutines.test.runTest {
+    assertTrue(McpCatalog.presets.size >= 25)
+    assertTrue(McpCatalog.filterByEcosystem(McpEcosystem.BUILTIN).size >= 6)
+    assertTrue(McpCatalog.filterByEcosystem(McpEcosystem.CHATGPT).any { it.id == "github" })
+    assertTrue(McpCatalog.filterByEcosystem(McpEcosystem.GEMINI).any { it.id == "builtin_google_apps" })
+    assertTrue(McpCatalog.filterByEcosystem(McpEcosystem.CLAUDE).any { it.id == "context7" })
+    assertTrue(McpCatalog.filterByEcosystem(McpEcosystem.HOLMES).any { it.id == "holmes_kubernetes" })
+    assertTrue(McpCatalog.filterByEcosystem(McpEcosystem.HOLMES).any { it.id == "holmes_datadog" })
+
+    val engine = McpAndWebEngine()
+    val tools = engine.discoverMcpTools("roamies://builtin/holmes_diagnostics", "").getOrThrow()
+    assertTrue(tools.any { it.name == "probe_http_endpoint" })
   }
 
   @Test
