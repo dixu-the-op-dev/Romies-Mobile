@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 54" width="1280" height="54" role="presentation">
+  <defs>
+    <linearGradient id="crownLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0" />
+      <stop offset="16%" stop-color="#60A5FA" stop-opacity="0.85" />
+      <stop offset="38%" stop-color="#93C5FD" stop-opacity="1" />
+      <stop offset="50%" stop-color="#E0FFF9" stop-opacity="1" />
+      <stop offset="62%" stop-color="#2DD4BF" stop-opacity="1" />
+      <stop offset="84%" stop-color="#818CF8" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0" />
+    </linearGradient>
+    <filter id="crownGlow" x="-20%" y="-80%" width="140%" height="260%">
+      <feGaussianBlur stdDeviation="2.5" result="b" />
+      <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+  </defs>
+
+  <!-- Corner Brackets -->
+  <path d="M 18 46 L 18 22 L 38 8 L 96 8" fill="none" stroke="#60A5FA" stroke-width="1.8" stroke-opacity="0.8" />
+  <path d="M 1262 46 L 1262 22 L 1242 8 L 1184 8" fill="none" stroke="#2DD4BF" stroke-width="1.8" stroke-opacity="0.8" />
+  <circle cx="18" cy="46" r="2.6" fill="#93C5FD" />
+  <circle cx="1262" cy="46" r="2.6" fill="#67E8F9" />
+
+  <!-- Main Ornamental Frame Beam -->
+  <path d="M 106 8 L 430 8 L 448 22 L 832 22 L 850 8 L 1174 8" fill="none" stroke="url(#crownLine)" stroke-width="1.8" filter="url(#crownGlow)" />
+  <path d="M 60 28 L 408 28" fill="none" stroke="#60A5FA" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="4 6" />
+  <path d="M 872 28 L 1220 28" fill="none" stroke="#2DD4BF" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="4 6" />
+
+  <!-- Center Micro-Engraved Crest -->
+  <polygon points="462,22 470,15 478,22 470,29" fill="#93C5FD" />
+  <polygon points="802,22 810,15 818,22 810,29" fill="#2DD4BF" />
+  <text x="640" y="26" text-anchor="middle" fill="#E0E7FF" font-family="'JetBrains Mono', monospace" font-size="11.5" font-weight="700" letter-spacing="3.2">SKYDIVE × ROAMIES  //  MOBILE EDITION</text>
+
+  <!-- Animated Traveling Light Pulses -->
+  <circle cx="240" cy="8" r="3" fill="#E0FFF9" filter="url(#crownGlow)">
+    <animate attributeName="cx" values="110;425;110" dur="4.2s" repeatCount="indefinite" />
+    <animate attributeName="opacity" values="0.2;1;0.2" dur="4.2s" repeatCount="indefinite" />
+  </circle>
+  <circle cx="1040" cy="8" r="3" fill="#93C5FD" filter="url(#crownGlow)">
+    <animate attributeName="cx" values="1170;855;1170" dur="4.2s" repeatCount="indefinite" />
+    <animate attributeName="opacity" values="0.2;1;0.2" dur="4.2s" repeatCount="indefinite" />
+  </circle>
+</svg>

@@ -1,83 +1,91 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 290" width="1200" height="290" role="img" aria-label="Roamies Mobile Multi-Process, Wake Word, and 4-Layer Credit Saver Architecture">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 292" width="1280" height="292" role="img" aria-label="Roamies Mobile Multi-Process Architecture Diagram">
   <defs>
-    <linearGradient id="archBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#09131C" />
-      <stop offset="100%" stop-color="#0B0F22" />
+    <linearGradient id="arBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#060B1A" />
+      <stop offset="100%" stop-color="#081622" />
     </linearGradient>
-    <linearGradient id="nodeFill" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.10" />
+    <linearGradient id="arNode" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.11" />
       <stop offset="100%" stop-color="#0F172A" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="arRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0.50" />
     </linearGradient>
   </defs>
 
-  <rect width="1200" height="290" rx="24" fill="url(#archBg)" stroke="#67E8F9" stroke-opacity="0.28" stroke-width="1.5" />
-  <line x1="60" y1="1.5" x2="1140" y2="1.5" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1.2" />
+  <path d="M 22 0 L 1258 0 L 1280 22 L 1280 270 L 1258 292 L 22 292 L 0 270 L 0 22 Z" fill="url(#arBg)" stroke="url(#arRim)" stroke-width="1.6" />
+  <text x="36" y="38" fill="#F8FAFC" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="20" font-weight="800">Multi-Process Pipeline  •  <tspan fill="#67E8F9">UI → Wake Word → 4-Layer Credit Saver → :accessibility</tspan></text>
 
-  <text x="34" y="40" fill="#F8FAFC" font-family="'Plus Jakarta Sans', 'Space Grotesk', system-ui, sans-serif" font-size="21" font-weight="800" letter-spacing="-0.3">Multi-Process Architecture, Wake Word &amp; 4-Layer Credit Saver</text>
-
-  <!-- Node 1: iOS Liquid Glass UI + Room -->
-  <g transform="translate(32, 62)">
-    <rect width="250" height="186" rx="20" fill="url(#nodeFill)" stroke="#2DD4BF" stroke-opacity="0.72" stroke-width="1.5" />
-    <text x="18" y="30" fill="#67E8F9" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">MAIN PROCESS • UI</text>
+  <!-- Node 1 -->
+  <g transform="translate(36, 60)">
+    <path d="M 14 0 L 250 0 L 264 14 L 264 176 L 250 190 L 14 190 L 0 176 L 0 14 Z" fill="url(#arNode)" stroke="#2DD4BF" stroke-opacity="0.75" stroke-width="1.5" />
+    <text x="18" y="30" fill="#67E8F9" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700">MAIN PROCESS • UI</text>
     <text x="18" y="56" fill="#F8FAFC" font-family="'Plus Jakarta Sans', sans-serif" font-size="16" font-weight="700">Liquid Glass + Room</text>
     <text x="18" y="84" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• 6 Frosted Glass Tabs</text>
-    <text x="18" y="106" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• 105+ Motion Presets</text>
-    <text x="18" y="128" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Encrypted KeyStore</text>
-    <text x="18" y="150" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Memories, Skills, Routines</text>
-    <text x="18" y="170" fill="#99F6E4" font-family="'JetBrains Mono', monospace" font-size="10">Plus Jakarta Sans • DM Sans</text>
+    <text x="18" y="107" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• 105+ Motion Presets</text>
+    <text x="18" y="130" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Encrypted KeyStore</text>
+    <text x="18" y="153" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Memories, Skills, Routines</text>
+    <text x="18" y="175" fill="#99F6E4" font-family="'JetBrains Mono', monospace" font-size="10">Plus Jakarta Sans • DM Sans</text>
   </g>
 
-  <!-- Animated Connector 1 -->
-  <path d="M 288 155 L 328 155" stroke="#2DD4BF" stroke-width="2.5" stroke-dasharray="6 5">
-    <animate attributeName="stroke-dashoffset" values="22;0" dur="1.4s" repeatCount="indefinite" />
-  </path>
-  <polygon points="325,149 337,155 325,161" fill="#2DD4BF" />
+  <!-- Fiber Beam 1 -->
+  <line x1="306" y1="155" x2="344" y2="155" stroke="#2DD4BF" stroke-width="2.5" stroke-dasharray="6 5">
+    <animate attributeName="stroke-dashoffset" values="22;0" dur="1.2s" repeatCount="indefinite" />
+  </line>
+  <circle cx="308" cy="155" r="3.5" fill="#E0FFF9">
+    <animate attributeName="cx" values="306;344" dur="1.2s" repeatCount="indefinite" />
+  </circle>
 
-  <!-- Node 2: Overlay & Voice Service -->
-  <g transform="translate(338, 62)">
-    <rect width="256" height="186" rx="20" fill="url(#nodeFill)" stroke="#818CF8" stroke-opacity="0.72" stroke-width="1.5" />
-    <text x="18" y="30" fill="#C7D2FE" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">FOREGROUND SERVICE</text>
-    <text x="18" y="56" fill="#F8FAFC" font-family="'Plus Jakarta Sans', sans-serif" font-size="16" font-weight="700">Overlay + Wake Word</text>
-    <text x="18" y="84" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Roamie LED + Skydive Pill</text>
-    <text x="18" y="106" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• 3s Pixel Radial Menu</text>
-    <text x="18" y="128" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Continuous Offline STT</text>
-    <text x="18" y="150" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• MediaProjection Frame</text>
-    <text x="18" y="170" fill="#BFDBFE" font-family="'JetBrains Mono', monospace" font-size="10">Auto Fallback • Live RMS</text>
+  <!-- Node 2 -->
+  <g transform="translate(348, 60)">
+    <path d="M 14 0 L 256 0 L 270 14 L 270 176 L 256 190 L 14 190 L 0 176 L 0 14 Z" fill="url(#arNode)" stroke="#818CF8" stroke-opacity="0.78" stroke-width="1.5" />
+    <text x="18" y="30" fill="#C7D2FE" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700">FOREGROUND SERVICE</text>
+    <text x="18" y="56" fill="#F8FAFC" font-family="'Plus Jakarta Sans', sans-serif" font-size="16" font-weight="700">Skydive + Wake Word</text>
+    <text x="18" y="84" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Puffy Cloud Top-Pin Pill</text>
+    <text x="18" y="107" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• 3s Pixel Radial Menu</text>
+    <text x="18" y="130" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Continuous Offline STT</text>
+    <text x="18" y="153" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• MediaProjection Frame</text>
+    <text x="18" y="175" fill="#BFDBFE" font-family="'JetBrains Mono', monospace" font-size="10">Auto Fallback • Live RMS</text>
   </g>
 
-  <!-- Animated Connector 2 -->
-  <path d="M 600 155 L 640 155" stroke="#818CF8" stroke-width="2.5" stroke-dasharray="6 5">
-    <animate attributeName="stroke-dashoffset" values="22;0" dur="1.4s" repeatCount="indefinite" />
-  </path>
-  <polygon points="637,149 649,155 637,161" fill="#818CF8" />
+  <!-- Fiber Beam 2 -->
+  <line x1="624" y1="155" x2="662" y2="155" stroke="#818CF8" stroke-width="2.5" stroke-dasharray="6 5">
+    <animate attributeName="stroke-dashoffset" values="22;0" dur="1.2s" repeatCount="indefinite" />
+  </line>
+  <circle cx="626" cy="155" r="3.5" fill="#E0E7FF">
+    <animate attributeName="cx" values="624;662" dur="1.2s" repeatCount="indefinite" />
+  </circle>
 
-  <!-- Node 3: 4-Layer Credit Saver & Router Pool -->
-  <g transform="translate(650, 62)">
-    <rect width="250" height="186" rx="20" fill="url(#nodeFill)" stroke="#38BDF8" stroke-opacity="0.72" stroke-width="1.5" />
-    <text x="18" y="30" fill="#BAE6FD" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">AI &amp; CREDIT SAVER</text>
+  <!-- Node 3 -->
+  <g transform="translate(666, 60)">
+    <path d="M 14 0 L 250 0 L 264 14 L 264 176 L 250 190 L 14 190 L 0 176 L 0 14 Z" fill="url(#arNode)" stroke="#38BDF8" stroke-opacity="0.78" stroke-width="1.5" />
+    <text x="18" y="30" fill="#BAE6FD" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700">AI &amp; CREDIT SAVER</text>
     <text x="18" y="56" fill="#F8FAFC" font-family="'Plus Jakarta Sans', sans-serif" font-size="16" font-weight="700">Router Pool &amp; MCP</text>
     <text x="18" y="84" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• L1 Local Fast-Path Router</text>
-    <text x="18" y="106" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• L2 FrameDiff Skip Gate</text>
-    <text x="18" y="128" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• L3 Tiered Model / Grok</text>
-    <text x="18" y="150" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• L4 9 Free Router Presets</text>
-    <text x="18" y="170" fill="#93C5FD" font-family="'JetBrains Mono', monospace" font-size="10">Round-Robin Key Failover</text>
+    <text x="18" y="107" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• L2 FrameDiff Skip Gate</text>
+    <text x="18" y="130" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• L3 Tiered Model / Grok</text>
+    <text x="18" y="153" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• L4 9 Free Router Presets</text>
+    <text x="18" y="175" fill="#93C5FD" font-family="'JetBrains Mono', monospace" font-size="10">Round-Robin Key Failover</text>
   </g>
 
-  <!-- Animated Connector 3 -->
-  <path d="M 906 155 L 946 155" stroke="#22C55E" stroke-width="2.5" stroke-dasharray="6 5">
-    <animate attributeName="stroke-dashoffset" values="22;0" dur="1.4s" repeatCount="indefinite" />
-  </path>
-  <polygon points="943,149 955,155 943,161" fill="#22C55E" />
+  <!-- Fiber Beam 3 -->
+  <line x1="936" y1="155" x2="974" y2="155" stroke="#22C55E" stroke-width="2.5" stroke-dasharray="6 5">
+    <animate attributeName="stroke-dashoffset" values="22;0" dur="1.2s" repeatCount="indefinite" />
+  </line>
+  <circle cx="938" cy="155" r="3.5" fill="#DCFCE7">
+    <animate attributeName="cx" values="936;974" dur="1.2s" repeatCount="indefinite" />
+  </circle>
 
-  <!-- Node 4: Isolated :accessibility Process -->
-  <g transform="translate(956, 62)">
-    <rect width="212" height="186" rx="20" fill="#0B221D" fill-opacity="0.72" stroke="#22C55E" stroke-opacity="0.80" stroke-width="1.6" />
-    <text x="16" y="30" fill="#86EFAC" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700">ISOLATED :accessibility</text>
-    <text x="16" y="56" fill="#F8FAFC" font-family="'Plus Jakarta Sans', sans-serif" font-size="15.5" font-weight="700">Autonomous Hands</text>
-    <text x="16" y="84" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Survives App Close</text>
-    <text x="16" y="106" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Sync IPC Bridge</text>
-    <text x="16" y="128" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Tap, Swipe, Type</text>
-    <text x="16" y="150" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• App Common Sense</text>
-    <text x="16" y="170" fill="#86EFAC" font-family="'JetBrains Mono', monospace" font-size="10">stopWithTask="false"</text>
+  <!-- Node 4 -->
+  <g transform="translate(978, 60)">
+    <path d="M 14 0 L 252 0 L 266 14 L 266 176 L 252 190 L 14 190 L 0 176 L 0 14 Z" fill="#0B221D" fill-opacity="0.78" stroke="#22C55E" stroke-opacity="0.82" stroke-width="1.6" />
+    <text x="18" y="30" fill="#86EFAC" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700">ISOLATED :accessibility</text>
+    <text x="18" y="56" fill="#F8FAFC" font-family="'Plus Jakarta Sans', sans-serif" font-size="16" font-weight="700">Autonomous Hands</text>
+    <text x="18" y="84" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Survives App Close</text>
+    <text x="18" y="107" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Synchronous IPC Bridge</text>
+    <text x="18" y="130" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• Tap, Swipe, Scroll, Type</text>
+    <text x="18" y="153" fill="#CBD5E1" font-family="'DM Sans', sans-serif" font-size="12.5">• App Common Sense Rules</text>
+    <text x="18" y="175" fill="#86EFAC" font-family="'JetBrains Mono', monospace" font-size="10">stopWithTask="false"</text>
   </g>
 </svg>

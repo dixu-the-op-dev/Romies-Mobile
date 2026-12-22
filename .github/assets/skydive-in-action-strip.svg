@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 310" width="1280" height="310" role="img" aria-label="Skydive in Mobile — 4-Panel Animated Storyboard">
+  <defs>
+    <linearGradient id="sbBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#060B1A" />
+      <stop offset="100%" stop-color="#091624" />
+    </linearGradient>
+    <linearGradient id="sbCard" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#0C1328" stop-opacity="0.78" />
+    </linearGradient>
+    <radialGradient id="sbCloud" cx="40%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="56%" stop-color="#DBEAFE" />
+      <stop offset="100%" stop-color="#818CF8" />
+    </radialGradient>
+    <linearGradient id="sbRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0.45" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Chamfered Frame -->
+  <path d="M 22 0 L 1258 0 L 1280 22 L 1280 288 L 1258 310 L 22 310 L 0 288 L 0 22 Z" fill="url(#sbBg)" stroke="url(#sbRim)" stroke-width="1.6" />
+  <text x="34" y="34" fill="#E0F2FE" font-family="'JetBrains Mono', monospace" font-size="11.5" font-weight="700" letter-spacing="2.0">SKYDIVE IN MOBILE  //  HOW IT FEELS LIVE</text>
+
+  <!-- PANEL 01: Hey Skydive Wake -->
+  <g transform="translate(28, 52)">
+    <path d="M 14 0 L 278 0 L 292 14 L 292 218 L 278 232 L 14 232 L 0 218 L 0 14 Z" fill="url(#sbCard)" stroke="#38BDF8" stroke-opacity="0.60" stroke-width="1.3" />
+    <text x="18" y="26" fill="#38BDF8" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700">01  •  HANDS-FREE WAKE</text>
+    <!-- Concentric Sonar Rings -->
+    <g transform="translate(146, 108)">
+      <circle cx="0" cy="0" r="18" fill="none" stroke="#38BDF8" stroke-width="1.6">
+        <animate attributeName="r" values="18;52" dur="2.2s" repeatCount="indefinite" />
+        <animate attributeName="opacity" values="0.9;0" dur="2.2s" repeatCount="indefinite" />
+      </circle>
+      <circle cx="0" cy="0" r="18" fill="none" stroke="#818CF8" stroke-width="1.6">
+        <animate attributeName="r" values="18;52" dur="2.2s" begin="1.1s" repeatCount="indefinite" />
+        <animate attributeName="opacity" values="0.9;0" dur="2.2s" begin="1.1s" repeatCount="indefinite" />
+      </circle>
+      <circle cx="0" cy="0" r="22" fill="#0F172A" stroke="#93C5FD" stroke-width="1.8" />
+      <text x="0" y="5" text-anchor="middle" fill="#E0F2FE" font-family="'Plus Jakarta Sans', sans-serif" font-size="14" font-weight="800">“Hi”</text>
+    </g>
+    <text x="146" y="188" text-anchor="middle" fill="#F8FAFC" font-family="'Plus Jakarta Sans', sans-serif" font-size="15.5" font-weight="700">“Hey Skydive”</text>
+    <text x="146" y="209" text-anchor="middle" fill="#94A3B8" font-family="'DM Sans', sans-serif" font-size="12">Offline-first STT • 0 idle burn</text>
+  </g>
+
+  <!-- PANEL 02: Top-Center Minimal Pill -->
+  <g transform="translate(338, 52)">
+    <path d="M 14 0 L 278 0 L 292 14 L 292 218 L 278 232 L 14 232 L 0 218 L 0 14 Z" fill="url(#sbCard)" stroke="#818CF8" stroke-opacity="0.65" stroke-width="1.3" />
+    <text x="18" y="26" fill="#A5B4FC" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700">02  •  MINIMAL TOP PILL</text>
+    <!-- Puffy 8-Lobe Cloud + Listening Pill -->
+    <g transform="translate(146, 92)">
+      <animateTransform attributeName="transform" type="translate" values="146,92; 146,87; 146,92" dur="3.4s" repeatCount="indefinite" />
+      <circle cx="0" cy="-16" r="12" fill="url(#sbCloud)" /><circle cx="12" cy="-11" r="11" fill="url(#sbCloud)" />
+      <circle cx="16" cy="0" r="12" fill="url(#sbCloud)" /><circle cx="11" cy="12" r="11" fill="url(#sbCloud)" />
+      <circle cx="0" cy="16" r="12" fill="url(#sbCloud)" /><circle cx="-11" cy="12" r="11" fill="url(#sbCloud)" />
+      <circle cx="-16" cy="0" r="12" fill="url(#sbCloud)" /><circle cx="-12" cy="-11" r="11" fill="url(#sbCloud)" />
+      <circle cx="0" cy="0" r="18" fill="#EFF6FF" />
+      <path d="M -7 -7 L 10 -1 L -3 10 Z" fill="#4F46E5" />
+    </g>
+    <g transform="translate(86, 128)">
+      <rect width="120" height="28" rx="14" fill="#0F172A" stroke="#93C5FD" stroke-opacity="0.65" />
+      <text x="48" y="18" text-anchor="middle" fill="#F8FAFC" font-family="'DM Sans', sans-serif" font-size="11" font-weight="600">Listening</text>
+      <rect x="86" y="8" width="3" height="12" rx="1.5" fill="#93C5FD">
+        <animate attributeName="height" values="12;4;12" dur="0.7s" repeatCount="indefinite" />
+        <animate attributeName="y" values="8;12;8" dur="0.7s" repeatCount="indefinite" />
+      </rect>
+      <rect x="92" y="6" width="3" height="16" rx="1.5" fill="#818CF8">
+        <animate attributeName="height" values="16;6;16" dur="0.85s" repeatCount="indefinite" />
+        <animate attributeName="y" values="6;11;6" dur="0.85s" repeatCount="indefinite" />
+      </rect>
+      <rect x="98" y="9" width="3" height="10" rx="1.5" fill="#38BDF8">
+        <animate attributeName="height" values="10;15;10" dur="0.6s" repeatCount="indefinite" />
+        <animate attributeName="y" values="9;6.5;9" dur="0.6s" repeatCount="indefinite" />
+      </rect>
+    </g>
+    <text x="146" y="188" text-anchor="middle" fill="#F8FAFC" font-family="'Plus Jakarta Sans', sans-serif" font-size="15.5" font-weight="700">Only in Skydive</text>
+    <text x="146" y="209" text-anchor="middle" fill="#94A3B8" font-family="'DM Sans', sans-serif" font-size="12">Calm bluish-purple glass UI</text>
+  </g>
+
+  <!-- PANEL 03: Autonomous Glide Cursor -->
+  <g transform="translate(648, 52)">
+    <path d="M 14 0 L 278 0 L 292 14 L 292 218 L 278 232 L 14 232 L 0 218 L 0 14 Z" fill="url(#sbCard)" stroke="#2DD4BF" stroke-opacity="0.60" stroke-width="1.3" />
+    <text x="18" y="26" fill="#2DD4BF" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700">03  •  AUTONOMOUS CURSOR</text>
+    <rect x="64" y="74" width="164" height="44" rx="14" fill="#1E293B" fill-opacity="0.7" stroke="#67E8F9" stroke-opacity="0.45" />
+    <text x="146" y="101" text-anchor="middle" fill="#E0FFF9" font-family="'DM Sans', sans-serif" font-size="12" font-weight="600">Play Video  ▶</text>
+    <path d="M 60 156 Q 108 118 172 102" fill="none" stroke="#67E8F9" stroke-width="1.6" stroke-dasharray="4 5" />
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="60,156; 172,102; 172,102; 60,156" keyTimes="0;0.45;0.75;1" dur="3.6s" repeatCount="indefinite" />
+      <circle cx="4" cy="4" r="8" fill="none" stroke="#2DD4BF" stroke-width="2">
+        <animate attributeName="r" values="4;22;4" dur="1.8s" repeatCount="indefinite" />
+        <animate attributeName="opacity" values="0.9;0;0" dur="1.8s" repeatCount="indefinite" />
+      </circle>
+      <path d="M 0 0 Q -2 -3 4 -1 L 18 6 Q 21 8 18 11 L 6 19 Q 3 22 2 17 Z" fill="#818CF8" stroke="#FFFFFF" stroke-width="1.8" />
+    </g>
+    <text x="146" y="188" text-anchor="middle" fill="#F8FAFC" font-family="'Plus Jakarta Sans', sans-serif" font-size="15.5" font-weight="700">Tap, Scroll &amp; Type</text>
+    <text x="146" y="209" text-anchor="middle" fill="#94A3B8" font-family="'DM Sans', sans-serif" font-size="12">Isolated :accessibility hands</text>
+  </g>
+
+  <!-- PANEL 04: 3s Pixel Radial Menu -->
+  <g transform="translate(958, 52)">
+    <path d="M 14 0 L 278 0 L 292 14 L 292 218 L 278 232 L 14 232 L 0 218 L 0 14 Z" fill="url(#sbCard)" stroke="#22C55E" stroke-opacity="0.60" stroke-width="1.3" />
+    <text x="18" y="26" fill="#4ADE80" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700">04  •  3s PIXEL RADIAL MENU</text>
+    <!-- Radial Pixel Branches -->
+    <g transform="translate(146, 108)">
+      <line x1="-18" y1="-16" x2="-58" y2="-38" stroke="#2DD4BF" stroke-width="2" stroke-dasharray="4 3" />
+      <line x1="18" y1="-16" x2="58" y2="-38" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4 3" />
+      <line x1="-18" y1="16" x2="-58" y2="38" stroke="#818CF8" stroke-width="2" stroke-dasharray="4 3" />
+      <line x1="18" y1="16" x2="58" y2="38" stroke="#22C55E" stroke-width="2" stroke-dasharray="4 3" />
+      <circle cx="0" cy="0" r="18" fill="#2DD4BF" stroke="#E0FFF9" stroke-width="1.6" />
+      <rect x="-6" y="-5" width="4" height="6" rx="2" fill="#042F2E" />
+      <rect x="2" y="-5" width="4" height="6" rx="2" fill="#042F2E" />
+      <rect x="-86" y="-52" width="54" height="22" rx="8" fill="#0E2524" stroke="#2DD4BF" />
+      <text x="-59" y="-37" text-anchor="middle" fill="#99F6E4" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700">CHAT</text>
+      <rect x="32" y="-52" width="54" height="22" rx="8" fill="#0E1E36" stroke="#38BDF8" />
+      <text x="59" y="-37" text-anchor="middle" fill="#BAE6FD" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700">MIC</text>
+      <rect x="-86" y="28" width="54" height="22" rx="8" fill="#171636" stroke="#818CF8" />
+      <text x="-59" y="43" text-anchor="middle" fill="#C7D2FE" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700">VIDEO</text>
+      <rect x="32" y="28" width="54" height="22" rx="8" fill="#0D261C" stroke="#22C55E" />
+      <text x="59" y="43" text-anchor="middle" fill="#86EFAC" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700">SCREEN</text>
+    </g>
+    <text x="146" y="188" text-anchor="middle" fill="#F8FAFC" font-family="'Plus Jakarta Sans', sans-serif" font-size="15.5" font-weight="700">Zero-BG Pixel Menu</text>
+    <text x="146" y="209" text-anchor="middle" fill="#94A3B8" font-family="'DM Sans', sans-serif" font-size="12">Instant branch actions on hold</text>
+  </g>
+</svg>

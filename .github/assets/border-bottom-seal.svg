@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 86" width="1280" height="86" role="presentation">
+  <defs>
+    <linearGradient id="sealLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#818CF8" stop-opacity="0" />
+      <stop offset="22%" stop-color="#60A5FA" stop-opacity="0.85" />
+      <stop offset="50%" stop-color="#E0FFF9" stop-opacity="1" />
+      <stop offset="78%" stop-color="#2DD4BF" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="sealCloud" cx="42%" cy="34%" r="66%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="60%" stop-color="#DBEAFE" />
+      <stop offset="100%" stop-color="#818CF8" />
+    </radialGradient>
+  </defs>
+
+  <!-- Closing Chamfered Ornamental Frame -->
+  <path d="M 18 14 L 18 46 L 38 64 L 540 64" fill="none" stroke="url(#sealLine)" stroke-width="1.6" />
+  <path d="M 1262 14 L 1262 46 L 1242 64 L 740 64" fill="none" stroke="url(#sealLine)" stroke-width="1.6" />
+  <path d="M 78 52 L 500 52" fill="none" stroke="#60A5FA" stroke-opacity="0.24" stroke-width="1" stroke-dasharray="3 6" />
+  <path d="M 780 52 L 1202 52" fill="none" stroke="#2DD4BF" stroke-opacity="0.24" stroke-width="1" stroke-dasharray="3 6" />
+
+  <!-- Tiny Skydive Cloud Emblem Seal -->
+  <g transform="translate(640, 48)">
+    <circle cx="0" cy="0" r="24" fill="#0B1325" stroke="#93C5FD" stroke-opacity="0.65" stroke-width="1.4" />
+    <g transform="scale(0.46)">
+      <circle cx="0" cy="-22" r="14" fill="url(#sealCloud)" />
+      <circle cx="17" cy="-14" r="13" fill="url(#sealCloud)" />
+      <circle cx="22" cy="3" r="14" fill="url(#sealCloud)" />
+      <circle cx="13" cy="19" r="13" fill="url(#sealCloud)" />
+      <circle cx="-8" cy="20" r="14" fill="url(#sealCloud)" />
+      <circle cx="-21" cy="7" r="13" fill="url(#sealCloud)" />
+      <circle cx="-18" cy="-12" r="13" fill="url(#sealCloud)" />
+      <circle cx="0" cy="0" r="22" fill="#EFF6FF" />
+      <path d="M -8 -9 L 11 -2 L -3 11 Z" fill="#4F46E5" />
+    </g>
+  </g>
+
+  <text x="640" y="82" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="600" letter-spacing="2.4">CRAFTED FOR ANDROID  •  STAR IF IT BLEW YOUR MIND</text>
+</svg>

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 212" width="1280" height="212" role="img" aria-label="Roamies Mobile Liquid Glass Terminal Spec Card">
+  <defs>
+    <linearGradient id="termBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#050814" />
+      <stop offset="100%" stop-color="#0A1424" />
+    </linearGradient>
+    <linearGradient id="termRim" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.7" />
+      <stop offset="50%" stop-color="#67E8F9" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0.7" />
+    </linearGradient>
+  </defs>
+
+  <path d="M 18 0 L 1262 0 L 1280 18 L 1280 194 L 1262 212 L 18 212 L 0 194 L 0 18 Z" fill="url(#termBg)" stroke="url(#termRim)" stroke-width="1.5" />
+  <!-- Window Header -->
+  <line x1="0" y1="38" x2="1280" y2="38" stroke="#93C5FD" stroke-opacity="0.22" />
+  <circle cx="24" cy="19" r="5.5" fill="#F87171" />
+  <circle cx="44" cy="19" r="5.5" fill="#FBBF24" />
+  <circle cx="64" cy="19" r="5.5" fill="#34D399" />
+  <text x="640" y="23" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="11.5" font-weight="600">skydive@android ~ /romies-mobile (release spec)</text>
+
+  <!-- Terminal Lines -->
+  <g transform="translate(28, 68)" font-family="'JetBrains Mono', monospace" font-size="13.5">
+    <text x="0" y="0" fill="#67E8F9">$</text>
+    <text x="18" y="0" fill="#F8FAFC" font-weight="700">skydive --launch --character=SKYDIVE --theme=ios-liquid-glass</text>
+    <rect x="528" y="-12" width="8" height="15" fill="#93C5FD">
+      <animate attributeName="opacity" values="1;0;1" dur="1.1s" repeatCount="indefinite" />
+    </rect>
+
+    <text x="0" y="34" fill="#4ADE80">[OK]</text>
+    <text x="52" y="34" fill="#CBD5E1">Loaded</text>
+    <text x="112" y="34" fill="#E0F2FE" font-weight="700">IosMotionCatalog</text>
+    <text x="272" y="34" fill="#94A3B8">→ 105 named presets across 7 families (bounce, glass, transitions, ambient)</text>
+
+    <text x="0" y="64" fill="#4ADE80">[OK]</text>
+    <text x="52" y="64" fill="#CBD5E1">Armed </text>
+    <text x="112" y="64" fill="#93C5FD" font-weight="700">WakeWordEngine</text>
+    <text x="272" y="64" fill="#94A3B8">→ continuous offline-first STT + auto fallback + live RMS equalizer (0 idle burn)</text>
+
+    <text x="0" y="94" fill="#4ADE80">[OK]</text>
+    <text x="52" y="94" fill="#CBD5E1">Bound </text>
+    <text x="112" y="94" fill="#2DD4BF" font-weight="700">CreditSaver[4L]</text>
+    <text x="272" y="94" fill="#94A3B8">→ LocalFastPath • FrameDiff • Tiered/Grok • 9 Free Router Presets (failover)</text>
+
+    <text x="0" y="124" fill="#818CF8">[LIVE]</text>
+    <text x="64" y="124" fill="#E0E7FF" font-weight="700">RoamiesAccessibilityService</text>
+    <text x="308" y="124" fill="#94A3B8">isolated in :accessibility  •  5 cursor styles  •  25+ MCP presets  •  8 solid 3D models</text>
+  </g>
+</svg>

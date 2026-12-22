@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 34" width="1280" height="34" role="presentation">
+  <defs>
+    <linearGradient id="waveLineA" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0" />
+      <stop offset="30%" stop-color="#60A5FA" stop-opacity="0.75" />
+      <stop offset="50%" stop-color="#E0FFF9" stop-opacity="1" />
+      <stop offset="70%" stop-color="#2DD4BF" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="waveLineB" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0" />
+      <stop offset="50%" stop-color="#818CF8" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <line x1="28" y1="17" x2="602" y2="17" stroke="url(#waveLineA)" stroke-width="1.4" />
+  <line x1="678" y1="17" x2="1252" y2="17" stroke="url(#waveLineA)" stroke-width="1.4" />
+  <path d="M 160 17 Q 380 5 640 17 T 1120 17" fill="none" stroke="url(#waveLineB)" stroke-width="1" stroke-dasharray="4 6">
+    <animate attributeName="stroke-dashoffset" values="20;0" dur="2.6s" repeatCount="indefinite" />
+  </path>
+
+  <!-- Center Diamond Crest -->
+  <polygon points="640,4 653,17 640,30 627,17" fill="#0B1325" stroke="#93C5FD" stroke-width="1.6" />
+  <polygon points="640,10 647,17 640,24 633,17" fill="#67E8F9">
+    <animate attributeName="opacity" values="0.5;1;0.5" dur="2.2s" repeatCount="indefinite" />
+  </polygon>
+  <circle cx="614" cy="17" r="2.2" fill="#818CF8" />
+  <circle cx="666" cy="17" r="2.2" fill="#2DD4BF" />
+</svg>

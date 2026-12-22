@@ -1,61 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 148" width="1200" height="148" role="img" aria-label="Roamies Mobile Key Engineering Metrics">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 156" width="1280" height="156" role="img" aria-label="Roamies Mobile Key Engineering Metrics">
   <defs>
-    <linearGradient id="statBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0A1620" />
-      <stop offset="100%" stop-color="#0D1124" />
+    <linearGradient id="stBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#060B1A" />
+      <stop offset="100%" stop-color="#081622" />
     </linearGradient>
-    <linearGradient id="statGlass" x1="0%" y1="0%" x2="0%" y2="100%">
+    <linearGradient id="stCard" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.11" />
-      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.62" />
     </linearGradient>
-    <linearGradient id="statRim" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.40" />
-      <stop offset="100%" stop-color="#67E8F9" stop-opacity="0.22" />
+    <linearGradient id="stRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0.50" />
     </linearGradient>
   </defs>
 
-  <rect width="1200" height="148" rx="22" fill="url(#statBg)" stroke="url(#statRim)" stroke-width="1.3" />
+  <path d="M 18 0 L 1262 0 L 1280 18 L 1280 138 L 1262 156 L 18 156 L 0 138 L 0 18 Z" fill="url(#stBg)" stroke="url(#stRim)" stroke-width="1.4" />
 
-  <!-- 6 Liquid Glass KPI Tiles (w=176, gap=14, start x=36) -->
-  <g transform="translate(36, 20)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
-    <rect width="176" height="108" rx="18" fill="url(#statGlass)" stroke="#2DD4BF" stroke-opacity="0.42" />
-    <text x="88" y="54" text-anchor="middle" fill="#67E8F9" font-size="34" font-weight="800">105+</text>
-    <text x="88" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">Animations</text>
-    <text x="88" y="94" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">7 motion families</text>
+  <g transform="translate(36, 22)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
+    <path d="M 12 0 L 176 0 L 188 12 L 188 100 L 176 112 L 12 112 L 0 100 L 0 12 Z" fill="url(#stCard)" stroke="#818CF8" stroke-opacity="0.55" />
+    <text x="94" y="54" text-anchor="middle" fill="#C7D2FE" font-size="34" font-weight="800">105+</text>
+    <text x="94" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">Animations</text>
+    <text x="94" y="95" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">7 motion families</text>
   </g>
-
-  <g transform="translate(226, 20)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
-    <rect width="176" height="108" rx="18" fill="url(#statGlass)" stroke="#818CF8" stroke-opacity="0.42" />
-    <text x="88" y="54" text-anchor="middle" fill="#C7D2FE" font-size="34" font-weight="800">9</text>
-    <text x="88" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">Companions</text>
-    <text x="88" y="94" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">12 live moods each</text>
+  <g transform="translate(240, 22)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
+    <path d="M 12 0 L 176 0 L 188 12 L 188 100 L 176 112 L 12 112 L 0 100 L 0 12 Z" fill="url(#stCard)" stroke="#93C5FD" stroke-opacity="0.55" />
+    <text x="94" y="54" text-anchor="middle" fill="#BFDBFE" font-size="34" font-weight="800">9</text>
+    <text x="94" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">Companions</text>
+    <text x="94" y="95" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">12 moods each</text>
   </g>
-
-  <g transform="translate(416, 20)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
-    <rect width="176" height="108" rx="18" fill="url(#statGlass)" stroke="#22C55E" stroke-opacity="0.42" />
-    <text x="88" y="54" text-anchor="middle" fill="#86EFAC" font-size="34" font-weight="800">4×</text>
-    <text x="88" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">Credit Saver</text>
-    <text x="88" y="94" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">0 idle API burn</text>
+  <g transform="translate(444, 22)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
+    <path d="M 12 0 L 176 0 L 188 12 L 188 100 L 176 112 L 12 112 L 0 100 L 0 12 Z" fill="url(#stCard)" stroke="#22C55E" stroke-opacity="0.55" />
+    <text x="94" y="54" text-anchor="middle" fill="#86EFAC" font-size="34" font-weight="800">4×</text>
+    <text x="94" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">Credit Saver</text>
+    <text x="94" y="95" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">0 idle API burn</text>
   </g>
-
-  <g transform="translate(606, 20)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
-    <rect width="176" height="108" rx="18" fill="url(#statGlass)" stroke="#38BDF8" stroke-opacity="0.42" />
-    <text x="88" y="54" text-anchor="middle" fill="#BAE6FD" font-size="34" font-weight="800">9</text>
-    <text x="88" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">Router Presets</text>
-    <text x="88" y="94" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">multi-key failover</text>
+  <g transform="translate(648, 22)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
+    <path d="M 12 0 L 176 0 L 188 12 L 188 100 L 176 112 L 12 112 L 0 100 L 0 12 Z" fill="url(#stCard)" stroke="#38BDF8" stroke-opacity="0.55" />
+    <text x="94" y="54" text-anchor="middle" fill="#BAE6FD" font-size="34" font-weight="800">9</text>
+    <text x="94" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">Router Presets</text>
+    <text x="94" y="95" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">multi-key failover</text>
   </g>
-
-  <g transform="translate(796, 20)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
-    <rect width="176" height="108" rx="18" fill="url(#statGlass)" stroke="#F59E0B" stroke-opacity="0.42" />
-    <text x="88" y="54" text-anchor="middle" fill="#FDE68A" font-size="34" font-weight="800">25+</text>
-    <text x="88" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">MCP Presets</text>
-    <text x="88" y="94" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">HTTP / SSE discovery</text>
+  <g transform="translate(852, 22)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
+    <path d="M 12 0 L 176 0 L 188 12 L 188 100 L 176 112 L 12 112 L 0 100 L 0 12 Z" fill="url(#stCard)" stroke="#2DD4BF" stroke-opacity="0.55" />
+    <text x="94" y="54" text-anchor="middle" fill="#99F6E4" font-size="34" font-weight="800">25+</text>
+    <text x="94" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">MCP Presets</text>
+    <text x="94" y="95" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">HTTP / SSE discovery</text>
   </g>
-
-  <g transform="translate(986, 20)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
-    <rect width="176" height="108" rx="18" fill="url(#statGlass)" stroke="#93C5FD" stroke-opacity="0.42" />
-    <text x="88" y="54" text-anchor="middle" fill="#DBEAFE" font-size="34" font-weight="800">57</text>
-    <text x="88" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">Kotlin Files</text>
-    <text x="88" y="94" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">Jetpack Compose M3</text>
+  <g transform="translate(1056, 22)" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
+    <path d="M 12 0 L 176 0 L 188 12 L 188 100 L 176 112 L 12 112 L 0 100 L 0 12 Z" fill="url(#stCard)" stroke="#F59E0B" stroke-opacity="0.55" />
+    <text x="94" y="54" text-anchor="middle" fill="#FDE68A" font-size="34" font-weight="800">57</text>
+    <text x="94" y="77" text-anchor="middle" fill="#F8FAFC" font-size="12.5" font-weight="700">Kotlin Files</text>
+    <text x="94" y="95" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">8 solid 3D models</text>
   </g>
 </svg>
