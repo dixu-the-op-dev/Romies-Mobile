@@ -155,4 +155,23 @@ class ExampleRobolectricTest {
     assertEquals(false, pingReply.getBoolean(com.example.service.RoamiesA11yBridgeProvider.KEY_CONNECTED))
     db.close()
   }
+
+  @Test
+  fun openRouterFreeCatalog_parsesFreeModelsAndExcludesPaid() {
+    val sampleCatalog =
+      """
+      {
+        "data": [
+          {"id": "meta-llama/llama-4-scout:free", "pricing": {"prompt": "0", "completion": "0"}},
+          {"id": "paid/model-x", "pricing": {"prompt": "0.001", "completion": "0.002"}},
+          {"id": "google/gemma-3-27b-it:free", "pricing": {"prompt": "0.0", "completion": "0.0"}}
+        ]
+      }
+      """.trimIndent()
+    val parsedFree = com.example.ai.LlmApiClient.parseOpenRouterFreeModelsJson(sampleCatalog)
+    assertTrue(parsedFree.contains("openrouter/free"))
+    assertTrue(parsedFree.contains("meta-llama/llama-4-scout:free"))
+    assertTrue(parsedFree.contains("google/gemma-3-27b-it:free"))
+    assertEquals(false, parsedFree.contains("paid/model-x"))
+  }
 }

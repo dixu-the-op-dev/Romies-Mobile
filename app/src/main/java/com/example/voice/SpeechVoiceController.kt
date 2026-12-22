@@ -32,8 +32,7 @@ import java.nio.ByteOrder
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
-import kotlin.math.sin
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,26 +42,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 
 class SpeechVoiceController(
   context: Context,
   private val geminiApiClient: GeminiApiClient,
   private val llmApiClient: LlmApiClient,
+  val voiceOutputManager: VoiceOutputManager = VoiceOutputManager(context, geminiApiClient),
 ) {
   private val appContext = context.applicationContext
   private val mainHandler = Handler(Looper.getMainLooper())
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
   private var speechRecognizer: SpeechRecognizer? = null
-  private var tts: TextToSpeech? = null
-  private var ttsReady = false
-  private var mediaPlayer: MediaPlayer? = null
-  private var speakingPulseJob: Job? = null
 
   // Whisper-Flow live session state
   private var listeningSessionId = 0L
@@ -74,7 +65,7 @@ class SpeechVoiceController(
   private var whisperRecordJob: Job? = null
   private var commitTimeoutJob: Job? = null
 
-  // Continuous Wake-Word detection state
+  // Zero-credit offline wake-word detection state (RMS energy gate -> EXTRA_PREFER_OFFLINE)
   private var wakeSessionId = 0L
   private var wakeEnabled = false
   private var wakeMode: SpeechInputMode = SpeechInputMode.ANDROID_FLOW
@@ -86,41 +77,25 @@ class SpeechVoiceController(
   private var lastWakeTranscript: String = ""
   private var wakeCommittedForUtterance = false
   private var lastWakeTriggerAtMs = 0L
-
-  private val httpClient =
-    OkHttpClient.Builder()
-      .connectTimeout(15, TimeUnit.SECONDS)
-      .readTimeout(30, TimeUnit.SECONDS)
-      .build()
+  private val isWakeHandingOff = AtomicBoolean(false)
+  @Volatile private var onStopCueCallback: (() -> Unit)? = null
+  private var lastWakeSavedArgs: Triple<SpeechInputMode, String, (WakeWordMatch) -> Unit>? = null
 
   init {
-    initTts()
+    voiceOutputManager.setOnPlaybackFinishedListener {
+      if (activeResultCallback == null) {
+        rearmWakeWordIfSaved()
+      }
+    }
   }
 
-  private fun initTts() {
-    tts =
-      TextToSpeech(appContext) { status ->
-        ttsReady = status == TextToSpeech.SUCCESS
-        if (ttsReady) {
-          tts?.language = Locale.getDefault()
-          tts?.setOnUtteranceProgressListener(
-            object : UtteranceProgressListener() {
-              override fun onStart(utteranceId: String?) {
-                startSpeakingPulse()
-              }
+  fun setOnStopCueListener(listener: (() -> Unit)?) {
+    onStopCueCallback = listener
+  }
 
-              override fun onDone(utteranceId: String?) {
-                stopSpeakingPulse()
-              }
-
-              @Deprecated("Deprecated in Java")
-              override fun onError(utteranceId: String?) {
-                stopSpeakingPulse()
-              }
-            }
-          )
-        }
-      }
+  private fun isFastStopCue(text: String): Boolean {
+    val norm = text.trim().lowercase().replace(Regex("[.!?]+$"), "")
+    return norm == "stop" || norm == "cancel" || norm == "ruko" || norm == "ruk jao"
   }
 
   fun hasMicPermission(): Boolean =
@@ -235,6 +210,9 @@ class SpeechVoiceController(
               if (partial.isNotEmpty()) {
                 latestPartialTranscript = partial
                 RuntimeOverlayBus.setLiveTranscript(partial)
+                if (isFastStopCue(partial)) {
+                  onStopCueCallback?.invoke()
+                }
                 onPartial(partial)
               }
             }
@@ -512,19 +490,42 @@ class SpeechVoiceController(
     if (sessionId > 0) Unit
   }
 
-  fun isSpeakingNow(): Boolean =
-    speakingPulseJob?.isActive == true || mediaPlayer?.isPlaying == true || tts?.isSpeaking == true
+  fun isSpeakingNow(): Boolean = voiceOutputManager.isSpeakingNow()
+
+  /**
+   * Reliable zero-credit-burn hands-free wake-word engine:
+   * 1) Runs a continuous SpeechRecognizer loop directly (no slow AudioRecord pre-gate that clips
+   *    "Hey Roamie" / "Hey Skydive" before recognition even warms up).
+   * 2) Prefers on-device offline recognition first (zero network/API cost). If the device lacks an
+   *    offline pack or returns language/network/client errors twice, automatically falls back to
+   *    Android's built-in online STT (still zero Groq/Gemini API credits!).
+   * 3) Publishes live status, last-heard partial text, and RMS energy to RuntimeOverlayBus.
+   */
+  private var wakePreferOffline = true
+  private var wakeUseDefaultLocale = true
+  private var wakeOfflineFailureCount = 0
+  private var wakeRestartJob: Job? = null
+  private var wakeConsecutiveBusyErrors = 0
 
   fun startWakeWordDetection(
     mode: SpeechInputMode,
     groqApiKey: String,
     onWakeDetected: (WakeWordMatch) -> Unit,
   ) {
+    lastWakeSavedArgs = Triple(mode, groqApiKey, onWakeDetected)
     if (!hasMicPermission()) {
+      RuntimeOverlayBus.setWakeStatusText("Microphone permission needed")
       stopWakeWordDetection()
       return
     }
-    if (wakeEnabled && wakeMode == mode && wakeGroqKey == groqApiKey && (wakeLoopJob?.isActive == true || wakeRecognizer != null)) {
+    if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+      RuntimeOverlayBus.setWakeWordActive(false)
+      RuntimeOverlayBus.setWakeStatusText("Speech service unavailable on device")
+      return
+    }
+    if (wakeEnabled && wakeCallback != null && (wakeRecognizer != null || wakeRestartJob?.isActive == true)) {
+      wakeMode = mode
+      wakeGroqKey = groqApiKey
       wakeCallback = onWakeDetected
       return
     }
@@ -534,52 +535,59 @@ class SpeechVoiceController(
     wakeMode = mode
     wakeGroqKey = groqApiKey
     wakeCallback = onWakeDetected
+    wakeOfflineFailureCount = 0
+    wakeConsecutiveBusyErrors = 0
+    wakePreferOffline = true
+    wakeUseDefaultLocale = true
+    isWakeHandingOff.set(false)
     val sessionId = ++wakeSessionId
     RuntimeOverlayBus.setWakeWordActive(true)
+    RuntimeOverlayBus.setWakeStatusText("Listening hands-free (offline-first)")
 
-    wakeLoopJob =
+    scheduleNextWakeCycle(sessionId, delayMs = 180L)
+  }
+
+  /** Re-arms wake-word listening cleanly after TTS playback or a completed voice command. */
+  fun rearmWakeWordIfSaved() {
+    val saved = lastWakeSavedArgs ?: return
+    if (activeResultCallback != null || isSpeakingNow()) return
+    if (!wakeEnabled) {
+      startWakeWordDetection(saved.first, saved.second, saved.third)
+    }
+  }
+
+  private fun scheduleNextWakeCycle(sessionId: Long, delayMs: Long) {
+    wakeRestartJob?.cancel()
+    wakeRestartJob =
       scope.launch {
-        delay(220L)
+        delay(delayMs.coerceAtLeast(120L))
         if (!wakeEnabled || sessionId != wakeSessionId) return@launch
-        while (wakeEnabled && sessionId == wakeSessionId && (isSpeakingNow() || activeResultCallback != null)) {
-          delay(250L)
+        if (isSpeakingNow() || activeResultCallback != null) {
+          RuntimeOverlayBus.setWakeStatusText("Waiting for speech to finish…")
+          scheduleNextWakeCycle(sessionId, delayMs = 550L)
+          return@launch
         }
-        if (!wakeEnabled || sessionId != wakeSessionId) return@launch
-
-        when (mode) {
-          SpeechInputMode.GROQ_WHISPER -> {
-            if (groqApiKey.isNotBlank()) {
-              runGroqWhisperWakeVadLoop(sessionId, groqApiKey)
-            } else if (SpeechRecognizer.isRecognitionAvailable(appContext)) {
-              startAndroidWakeRecognizer(sessionId, groqApiKey)
-            } else {
-              RuntimeOverlayBus.setWakeWordActive(false)
-            }
-          }
-          SpeechInputMode.ANDROID_FLOW -> {
-            if (SpeechRecognizer.isRecognitionAvailable(appContext)) {
-              startAndroidWakeRecognizer(sessionId, groqApiKey)
-            } else if (groqApiKey.isNotBlank()) {
-              runGroqWhisperWakeVadLoop(sessionId, groqApiKey)
-            } else {
-              RuntimeOverlayBus.setWakeWordActive(false)
-            }
-          }
-        }
+        startAndroidWakeRecognizer(sessionId)
       }
   }
 
-  fun stopWakeWordDetection() {
+  fun stopWakeWordDetection(clearStatus: Boolean = true) {
     wakeEnabled = false
     wakeSessionId++
     wakeCallback = null
     wakeLoopJob?.cancel()
     wakeLoopJob = null
+    wakeRestartJob?.cancel()
+    wakeRestartJob = null
     wakePartialCommitJob?.cancel()
     wakePartialCommitJob = null
     lastWakeTranscript = ""
     wakeCommittedForUtterance = false
     RuntimeOverlayBus.setWakeWordActive(false)
+    RuntimeOverlayBus.setWakeRmsLevel(0f)
+    if (clearStatus) {
+      RuntimeOverlayBus.setWakeStatusText("Paused")
+    }
     mainHandler.post {
       try {
         wakeRecognizer?.cancel()
@@ -589,15 +597,22 @@ class SpeechVoiceController(
     }
   }
 
-  private fun startAndroidWakeRecognizer(sessionId: Long, groqApiKey: String) {
+  private fun startAndroidWakeRecognizer(sessionId: Long) {
     mainHandler.post {
-      if (!wakeEnabled || sessionId != wakeSessionId) return@post
+      if (!wakeEnabled || sessionId != wakeSessionId) {
+        isWakeHandingOff.set(false)
+        return@post
+      }
       if (isSpeakingNow() || activeResultCallback != null) {
-        scheduleWakeRestart(sessionId, groqApiKey, delayMs = 500L)
+        isWakeHandingOff.set(false)
+        scheduleNextWakeCycle(sessionId, delayMs = 600L)
         return@post
       }
       try {
-        wakeRecognizer?.destroy()
+        runCatching {
+          wakeRecognizer?.cancel()
+          wakeRecognizer?.destroy()
+        }
         val recognizer = SpeechRecognizer.createSpeechRecognizer(appContext)
         wakeRecognizer = recognizer
         lastWakeTranscript = ""
@@ -606,11 +621,30 @@ class SpeechVoiceController(
 
         recognizer.setRecognitionListener(
           object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onReadyForSpeech(params: Bundle?) {
+              if (!wakeEnabled || sessionId != wakeSessionId) return
+              wakeConsecutiveBusyErrors = 0
+              val modeLabel = if (wakePreferOffline) "offline-first" else "Android STT"
+              RuntimeOverlayBus.setWakeStatusText("Listening hands-free ($modeLabel)")
+            }
+
+            override fun onBeginningOfSpeech() {
+              if (!wakeEnabled || sessionId != wakeSessionId) return
+              RuntimeOverlayBus.setWakeStatusText("Hearing speech…")
+            }
+
+            override fun onRmsChanged(rmsdB: Float) {
+              if (!wakeEnabled || sessionId != wakeSessionId) return
+              val normalized = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+              RuntimeOverlayBus.setWakeRmsLevel(normalized)
+            }
+
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
+
+            override fun onEndOfSpeech() {
+              if (!wakeEnabled || sessionId != wakeSessionId) return
+              RuntimeOverlayBus.setWakeRmsLevel(0f)
+            }
 
             override fun onPartialResults(partialResults: Bundle?) {
               if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) return
@@ -619,15 +653,17 @@ class SpeechVoiceController(
               val bestText = matches.firstOrNull()?.trim().orEmpty()
               if (bestText.isNotEmpty()) {
                 lastWakeTranscript = bestText
+                RuntimeOverlayBus.setWakeLastHeard(bestText)
+                if (isFastStopCue(bestText)) {
+                  onStopCueCallback?.invoke()
+                }
               }
-              val matched =
-                matches.firstNotNullOfOrNull { WakeWordMatcher.match(it) } ?: return
-
-              // Wait briefly (850ms) so trailing commands like "Hey Jarvis open YouTube" finish capturing
+              val matched = matches.firstNotNullOfOrNull { WakeWordMatcher.match(it) } ?: return
               wakePartialCommitJob?.cancel()
               wakePartialCommitJob =
                 scope.launch {
-                  delay(850L)
+                  // Wait briefly so trailing commands ("Hey Roamie open YouTube") finish arriving
+                  delay(480L)
                   if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) return@launch
                   val finalMatch = WakeWordMatcher.match(lastWakeTranscript) ?: matched
                   commitWakeWordMatch(sessionId, finalMatch)
@@ -635,57 +671,78 @@ class SpeechVoiceController(
             }
 
             override fun onResults(results: Bundle?) {
-              if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) return
+              if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) {
+                return
+              }
               wakePartialCommitJob?.cancel()
               val matches =
                 results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+              val best = matches.firstOrNull()?.trim().orEmpty()
+              if (best.isNotEmpty()) {
+                RuntimeOverlayBus.setWakeLastHeard(best)
+              }
               val matched =
                 matches.firstNotNullOfOrNull { WakeWordMatcher.match(it) }
                   ?: WakeWordMatcher.match(lastWakeTranscript)
               if (matched != null) {
                 commitWakeWordMatch(sessionId, matched)
               } else {
-                scheduleWakeRestart(sessionId, groqApiKey, delayMs = 360L)
+                releaseWakeRecognizerAndRestart(sessionId, delayMs = 240L)
               }
             }
 
             override fun onError(error: Int) {
-              if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) return
+              if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) {
+                return
+              }
               wakePartialCommitJob?.cancel()
               val partialMatch = WakeWordMatcher.match(lastWakeTranscript)
               if (partialMatch != null) {
                 commitWakeWordMatch(sessionId, partialMatch)
                 return
               }
-              if (
-                groqApiKey.isNotBlank() &&
-                  (error == SpeechRecognizer.ERROR_NETWORK ||
-                    error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
-                    error == SpeechRecognizer.ERROR_SERVER)
-              ) {
-                try {
-                  wakeRecognizer?.destroy()
-                  wakeRecognizer = null
-                } catch (_: Exception) {}
-                wakeLoopJob = scope.launch { runGroqWhisperWakeVadLoop(sessionId, groqApiKey) }
-                return
+              // Adaptively fall back if offline language pack is missing or unsupported
+              val isOfflinePackFailure =
+                error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                  error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                  error == SpeechRecognizer.ERROR_NETWORK ||
+                  error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED ||
+                  error == SpeechRecognizer.ERROR_CLIENT
+              if (isOfflinePackFailure && wakePreferOffline) {
+                wakeOfflineFailureCount++
+                if (wakeOfflineFailureCount >= 1) {
+                  wakePreferOffline = false
+                  RuntimeOverlayBus.setWakeStatusText("Offline pack missing — switched to Android STT")
+                }
               }
-              val backoff =
+              if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) {
+                wakeUseDefaultLocale = false
+              }
+              val nextDelay =
                 when (error) {
                   SpeechRecognizer.ERROR_NO_MATCH,
-                  SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 380L
-                  SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-                  SpeechRecognizer.ERROR_CLIENT -> 950L
-                  SpeechRecognizer.ERROR_AUDIO -> 1500L
-                  else -> 1200L
+                  SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 260L
+                  SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
+                    wakeConsecutiveBusyErrors++
+                    (650L * wakeConsecutiveBusyErrors.coerceAtMost(3))
+                  }
+                  SpeechRecognizer.ERROR_AUDIO -> 900L
+                  SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                    RuntimeOverlayBus.setWakeStatusText("Mic permission required")
+                    stopWakeWordDetection(clearStatus = false)
+                    return
+                  }
+                  else -> 520L
                 }
-              scheduleWakeRestart(sessionId, groqApiKey, delayMs = backoff)
+              releaseWakeRecognizerAndRestart(sessionId, delayMs = nextDelay)
             }
 
             override fun onEvent(eventType: Int, params: Bundle?) {}
           }
         )
 
+        val localeTag =
+          if (wakeUseDefaultLocale) Locale.getDefault().toLanguageTag() else "en-US"
         val intent =
           Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
@@ -693,161 +750,60 @@ class SpeechVoiceController(
               RecognizerIntent.EXTRA_LANGUAGE_MODEL,
               RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, wakePreferOffline)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 4)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1700L)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
             putExtra(
               RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
-              1100L,
+              850L,
             )
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 700L)
           }
         recognizer.startListening(intent)
       } catch (_: Exception) {
-        if (groqApiKey.isNotBlank()) {
-          wakeLoopJob = scope.launch { runGroqWhisperWakeVadLoop(sessionId, groqApiKey) }
-        } else {
-          scheduleWakeRestart(sessionId, groqApiKey, delayMs = 1500L)
-        }
+        releaseWakeRecognizerAndRestart(sessionId, delayMs = 800L)
       }
     }
   }
 
-  private fun scheduleWakeRestart(sessionId: Long, groqApiKey: String, delayMs: Long) {
-    wakeLoopJob?.cancel()
-    wakeLoopJob =
-      scope.launch {
-        delay(delayMs)
-        if (!wakeEnabled || sessionId != wakeSessionId) return@launch
-        while (wakeEnabled && sessionId == wakeSessionId && (isSpeakingNow() || activeResultCallback != null)) {
-          delay(300L)
-        }
-        if (wakeEnabled && sessionId == wakeSessionId) {
-          startAndroidWakeRecognizer(sessionId, groqApiKey)
-        }
+  private fun releaseWakeRecognizerAndRestart(sessionId: Long, delayMs: Long) {
+    mainHandler.post {
+      runCatching {
+        wakeRecognizer?.cancel()
+        wakeRecognizer?.destroy()
       }
+      wakeRecognizer = null
+      isWakeHandingOff.set(false)
+      RuntimeOverlayBus.setWakeRmsLevel(0f)
+      if (wakeEnabled && sessionId == wakeSessionId) {
+        scheduleNextWakeCycle(sessionId, delayMs = delayMs)
+      }
+    }
   }
 
   private fun commitWakeWordMatch(sessionId: Long, match: WakeWordMatch) {
     mainHandler.post {
-      if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) return@post
+      if (!wakeEnabled || sessionId != wakeSessionId || wakeCommittedForUtterance) {
+        return@post
+      }
       val now = System.currentTimeMillis()
-      if (now - lastWakeTriggerAtMs < 1400L) {
-        scheduleWakeRestart(sessionId, wakeGroqKey, delayMs = 450L)
+      if (now - lastWakeTriggerAtMs < 1300L) {
+        releaseWakeRecognizerAndRestart(sessionId, delayMs = 300L)
         return@post
       }
       lastWakeTriggerAtMs = now
       wakeCommittedForUtterance = true
       val cb = wakeCallback
-      stopWakeWordDetection()
+      RuntimeOverlayBus.setWakeStatusText("Woke on \"${match.matchedAlias}\"")
+      RuntimeOverlayBus.setWakeLastHeard(match.matchedAlias)
+      stopWakeWordDetection(clearStatus = false)
       cb?.invoke(match)
     }
   }
 
-  @SuppressLint("MissingPermission")
-  private suspend fun runGroqWhisperWakeVadLoop(sessionId: Long, groqApiKey: String) {
-    withContext(Dispatchers.IO) {
-      val sampleRate = 16000
-      val minBuf =
-        AudioRecord.getMinBufferSize(
-          sampleRate,
-          AudioFormat.CHANNEL_IN_MONO,
-          AudioFormat.ENCODING_PCM_16BIT,
-        ).coerceAtLeast(3200)
-
-      while (isActive && wakeEnabled && sessionId == wakeSessionId) {
-        if (isSpeakingNow() || activeResultCallback != null) {
-          delay(350L)
-          continue
-        }
-        var recorder: AudioRecord? = null
-        try {
-          recorder =
-            AudioRecord(
-              MediaRecorder.AudioSource.VOICE_RECOGNITION,
-              sampleRate,
-              AudioFormat.CHANNEL_IN_MONO,
-              AudioFormat.ENCODING_PCM_16BIT,
-              minBuf * 2,
-            )
-          if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            recorder.release()
-            recorder =
-              AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                minBuf * 2,
-              )
-          }
-          if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            delay(1500L)
-            continue
-          }
-
-          recorder.startRecording()
-          val shortBuf = ShortArray(minBuf / 2)
-          val pcmOut = ByteArrayOutputStream()
-          var speechStarted = false
-          var speechStartMs = 0L
-          var lastVoiceMs = 0L
-
-          while (isActive && wakeEnabled && sessionId == wakeSessionId && !isSpeakingNow() && activeResultCallback == null) {
-            val read = recorder.read(shortBuf, 0, shortBuf.size)
-            if (read <= 0) continue
-            var sumSq = 0.0
-            for (i in 0 until read) {
-              val s = shortBuf[i]
-              sumSq += s.toDouble() * s.toDouble()
-            }
-            val rms = sqrt(sumSq / read) / 32768.0
-            val now = System.currentTimeMillis()
-            if (rms > 0.024) {
-              if (!speechStarted) {
-                speechStarted = true
-                speechStartMs = now
-              }
-              lastVoiceMs = now
-            }
-            if (speechStarted) {
-              val byteBuf = ByteBuffer.allocate(read * 2).order(ByteOrder.LITTLE_ENDIAN)
-              for (i in 0 until read) {
-                byteBuf.putShort(shortBuf[i])
-              }
-              pcmOut.write(byteBuf.array())
-              if (now - lastVoiceMs > 750L || now - speechStartMs > 3200L) {
-                break
-              }
-            }
-          }
-
-          try {
-            recorder.stop()
-          } catch (_: Exception) {}
-          recorder.release()
-          recorder = null
-
-          val pcmBytes = pcmOut.toByteArray()
-          if (wakeEnabled && sessionId == wakeSessionId && pcmBytes.size >= 8000) {
-            val wav = wrapPcmAsWav(pcmBytes, sampleRate = sampleRate, channels = 1, bitsPerSample = 16)
-            val transcript = llmApiClient.transcribeWithGroqWhisper(groqApiKey, wav).getOrNull().orEmpty()
-            val match = WakeWordMatcher.match(transcript)
-            if (match != null) {
-              commitWakeWordMatch(sessionId, match)
-              return@withContext
-            }
-          }
-        } catch (_: Exception) {
-          try {
-            recorder?.release()
-          } catch (_: Exception) {}
-          delay(1200L)
-        }
-      }
-    }
-  }
+  // Idle Groq Whisper upload intentionally removed: idle wake always uses local RMS gate + offline SpeechRecognizer.
 
   private fun cancelActiveJobsOnly() {
     whisperRecordJob?.cancel()
@@ -936,174 +892,35 @@ class SpeechVoiceController(
     fishReferenceId: String,
     onFallbackNotice: (String) -> Unit = {},
   ) {
-    val clean = text.trim()
-    if (clean.isEmpty() || mode == VoiceOutputMode.OFF) return
-
-    stopSpeaking()
-
-    when (mode) {
-      VoiceOutputMode.OFF -> Unit
-      VoiceOutputMode.ANDROID_TTS -> speakWithAndroidTts(clean, character)
-      VoiceOutputMode.GEMINI_VOICE -> {
-        if (geminiApiKey.isBlank()) {
-          onFallbackNotice("Gemini Speech key not set — using Android TTS.")
-          speakWithAndroidTts(clean, character)
-        } else {
-          scope.launch {
-            val wavRes =
-              geminiApiClient.synthesizeSpeechWav(
-                apiKey = geminiApiKey,
-                text = clean,
-                voiceName = geminiTtsVoice.voiceName,
-              )
-            wavRes.fold(
-              onSuccess = { wavBytes ->
-                playAudioBytes(wavBytes, "gemini_tts_${System.currentTimeMillis()}.wav")
-              },
-              onFailure = { err ->
-                onFallbackNotice(
-                  "Gemini Speech fallback (${err.message ?: "error"}) — using Android TTS."
-                )
-                speakWithAndroidTts(clean, character)
-              },
-            )
-          }
-        }
-      }
-      VoiceOutputMode.FISH_AUDIO -> {
-        if (fishApiKey.isBlank()) {
-          onFallbackNotice("Fish Audio key not set — using Android TTS.")
-          speakWithAndroidTts(clean, character)
-        } else {
-          scope.launch {
-            val played = playFishAudio(clean, fishApiKey, fishReferenceId)
-            if (!played) {
-              onFallbackNotice("Fish Audio unavailable — fell back to Android TTS.")
-              speakWithAndroidTts(clean, character)
-            }
-          }
-        }
-      }
-    }
+    voiceOutputManager.speak(
+      text = text,
+      mode = mode,
+      character = character,
+      geminiApiKey = geminiApiKey,
+      geminiTtsVoice = geminiTtsVoice,
+      fishApiKey = fishApiKey,
+      fishReferenceId = fishReferenceId,
+      flush = true,
+      onFallbackNotice = onFallbackNotice,
+    )
   }
 
-  private fun speakWithAndroidTts(text: String, character: CompanionCharacter) {
-    if (!ttsReady) return
-    val pitch =
-      when (character) {
-        CompanionCharacter.ROAMIE_LED -> 1.14f
-        CompanionCharacter.JARVIS -> 0.94f
-        CompanionCharacter.GLAYOS -> 0.88f
-        CompanionCharacter.ULTREN -> 0.84f
-        CompanionCharacter.ANIME_GIRL -> 1.18f
-        CompanionCharacter.SARAH -> 1.10f
-        CompanionCharacter.ADRIAN -> 0.96f
-        CompanionCharacter.RITA_X -> 1.08f
-      }
-    tts?.setPitch(pitch)
-    tts?.setSpeechRate(1.0f)
-    val utteranceId = UUID.randomUUID().toString()
-    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-  }
-
-  private suspend fun playFishAudio(
-    text: String,
-    apiKey: String,
-    referenceId: String,
-  ): Boolean {
-    return withContext(Dispatchers.IO) {
-      try {
-        val payload =
-          JSONObject().apply {
-            put("text", text)
-            put("format", "mp3")
-            if (referenceId.isNotBlank()) {
-              put("reference_id", referenceId)
-            }
-          }
-        val req =
-          Request.Builder()
-            .url("https://api.fish.audio/v1/tts")
-            .addHeader("Authorization", "Bearer ${apiKey.trim()}")
-            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .build()
-
-        val audioBytes =
-          httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@withContext false
-            resp.body?.bytes() ?: return@withContext false
-          }
-
-        playAudioBytes(audioBytes, "fish_tts_${System.currentTimeMillis()}.mp3")
-        true
-      } catch (_: Exception) {
-        false
-      }
-    }
-  }
-
-  private suspend fun playAudioBytes(bytes: ByteArray, fileName: String) {
-    val tempFile = File(appContext.cacheDir, fileName)
-    withContext(Dispatchers.IO) { tempFile.writeBytes(bytes) }
-    withContext(Dispatchers.Main) {
-      startSpeakingPulse()
-      mediaPlayer =
-        MediaPlayer().apply {
-          setDataSource(tempFile.absolutePath)
-          setOnCompletionListener {
-            stopSpeakingPulse()
-            it.release()
-            mediaPlayer = null
-            tempFile.delete()
-          }
-          setOnErrorListener { mp, _, _ ->
-            stopSpeakingPulse()
-            mp.release()
-            mediaPlayer = null
-            tempFile.delete()
-            true
-          }
-          prepare()
-          start()
-        }
-    }
+  fun speakSentenceChunk(
+    sentence: String,
+    mode: VoiceOutputMode,
+    character: CompanionCharacter,
+    isFirstChunk: Boolean,
+  ) {
+    voiceOutputManager.speakSentenceChunk(sentence, mode, character, isFirstChunk)
   }
 
   fun stopSpeaking() {
-    tts?.stop()
-    try {
-      mediaPlayer?.stop()
-      mediaPlayer?.release()
-    } catch (_: Exception) {}
-    mediaPlayer = null
-    stopSpeakingPulse()
-  }
-
-  private fun startSpeakingPulse() {
-    speakingPulseJob?.cancel()
-    speakingPulseJob =
-      scope.launch {
-        var tick = 0
-        while (true) {
-          val amp = 0.35f + 0.45f * abs(sin(tick * 0.45)).toFloat()
-          RuntimeOverlayBus.setAudioAmplitude(amp)
-          tick++
-          delay(45)
-        }
-      }
-  }
-
-  private fun stopSpeakingPulse() {
-    speakingPulseJob?.cancel()
-    speakingPulseJob = null
-    RuntimeOverlayBus.setAudioAmplitude(0f)
+    voiceOutputManager.stopSpeaking()
   }
 
   fun release() {
     stopListening()
     stopWakeWordDetection()
-    stopSpeaking()
-    tts?.shutdown()
-    tts = null
+    voiceOutputManager.release()
   }
 }

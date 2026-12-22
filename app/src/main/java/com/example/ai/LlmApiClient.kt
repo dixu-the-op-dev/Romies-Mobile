@@ -15,11 +15,14 @@ import com.example.data.model.LlmProvider
 import com.example.data.model.McpToolCallProposal
 import com.example.data.model.MemoryFactProposal
 import com.example.data.model.ReminderProposal
+import com.example.data.model.RouterEndpointEntry
 import com.example.data.model.SkillProposal
 import com.example.data.model.StructuredBuddyResponse
 import com.example.data.model.TimelineEntry
 import com.example.data.model.WalkthroughStep
+import java.io.BufferedReader
 import java.io.IOException
+import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -75,6 +78,34 @@ class LlmApiClient(
       }
     }
 
+  suspend fun discoverOpenRouterFreeModels(apiKey: String = ""): Result<List<String>> =
+    withContext(Dispatchers.IO) {
+      val builder =
+        Request.Builder()
+          .url("https://openrouter.ai/api/v1/models")
+          .get()
+      val clean = apiKey.trim()
+      if (clean.isNotBlank()) builder.addHeader("Authorization", "Bearer $clean")
+      try {
+        httpClient.newCall(builder.build()).execute().use { resp ->
+          val raw = resp.body?.string().orEmpty()
+          if (!resp.isSuccessful) {
+            return@withContext Result.failure(
+              IllegalStateException("OpenRouter catalog (${resp.code}): ${extractErrorMessage(raw)}")
+            )
+          }
+          val list = parseOpenRouterFreeModelsJson(raw)
+          if (list.isEmpty()) {
+            Result.failure(IllegalStateException("No :free models found in catalog."))
+          } else {
+            Result.success(list)
+          }
+        }
+      } catch (e: Exception) {
+        Result.failure(e)
+      }
+    }
+
   suspend fun askRoamies(
     apiKey: String,
     userPrompt: String,
@@ -88,120 +119,276 @@ class LlmApiClient(
     toolObservation: String? = null,
     screenWidth: Int = 1080,
     screenHeight: Int = 2400,
+    routerEndpoints: List<RouterEndpointEntry> = emptyList(),
+    extraProviderKeys: List<String> = emptyList(),
+    onPartialText: (String) -> Unit = {},
+    onRouterUsed: (label: String, keyIndex: Int, didFailover: Boolean) -> Unit = { _, _, _ -> },
+    onRouter429: (routerId: String) -> Unit = {},
+    onRouterSuccess: (routerId: String) -> Unit = {},
   ): Result<StructuredBuddyResponse> =
     withContext(Dispatchers.IO) {
       val provider = preferences.llmProvider
-      val trimmedKey = apiKey.trim()
-      if (trimmedKey.isBlank() && provider != LlmProvider.CUSTOM && provider != LlmProvider.GEMMA_ON_DEVICE) {
+      val primaryKeys =
+        (listOf(apiKey.trim()) + extraProviderKeys.map { it.trim() })
+          .filter { it.isNotEmpty() }
+          .distinct()
+      val availableRouters = routerEndpoints.filter { it.isAvailable() }
+
+      if (
+        primaryKeys.isEmpty() &&
+          availableRouters.isEmpty() &&
+          provider != LlmProvider.CUSTOM &&
+          provider != LlmProvider.GEMMA_ON_DEVICE
+      ) {
         return@withContext Result.failure(
           IllegalStateException(
-            "${provider.displayName} API key is missing. Add it in the Model page."
+            "${provider.displayName} API key is missing. Add a key or free router in the Model page."
           )
         )
       }
 
+      val maxHistory = if (preferences.creditSaverEnabled) 3 else 6
+      val trimmedMessages = recentMessages.takeLast(maxHistory)
+      val hasImage = screenshotJpegBytes != null && screenshotJpegBytes.isNotEmpty()
+      val effectivePrompt =
+        if (toolObservation.isNullOrBlank()) userPrompt
+        else "$userPrompt\n\n[Live Tool / Web / MCP Observation]\n$toolObservation\nNow synthesize the final answer concisely and return valid JSON."
+
       if (provider == LlmProvider.GEMMA_ON_DEVICE) {
-        val engine =
-          offlineGemmaEngine
-            ?: return@withContext Result.failure(IllegalStateException("Offline Gemma engine unavailable."))
-        val offlineSystem =
-          buildCompactOfflinePrompt(
+        val offlineRes =
+          runOfflineGemmaFallback(
+            preferences = preferences,
+            memories = memories,
+            skills = skills,
+            mcpServers = mcpServers,
+            accessibilityTreeSummary = accessibilityTreeSummary,
+            recentMessages = trimmedMessages,
+            userPrompt = userPrompt,
+            toolObservation = toolObservation,
+          )
+        if (offlineRes.isSuccess || availableRouters.isEmpty()) {
+          onRouterUsed("Gemma 4 Offline", 0, false)
+          return@withContext offlineRes
+        }
+      }
+
+      val systemPrompt =
+        if (preferences.creditSaverEnabled) {
+          buildSystemPrompt(
+            prefs = preferences,
+            memories = memories.take(6),
+            skills = skills.take(6),
+            mcpServers = mcpServers.take(6),
+            accessibilitySummary = accessibilityTreeSummary?.take(3800),
+            userGoal = userPrompt,
+            screenWidth = screenWidth,
+            screenHeight = screenHeight,
+          )
+        } else {
+          buildSystemPrompt(
             prefs = preferences,
             memories = memories,
             skills = skills,
             mcpServers = mcpServers,
             accessibilitySummary = accessibilityTreeSummary,
-          )
-        val offlineHistory =
-          recentMessages.takeLast(3).joinToString("\n") { msg ->
-            "${if (msg.role == "user") "User" else "Assistant"}: ${msg.text.take(180)}"
-          }
-        val promptWithContext =
-          buildString {
-            if (offlineHistory.isNotBlank()) {
-              append("Recent turns:\n$offlineHistory\n\n")
-            }
-            append("User: $userPrompt")
-            if (!toolObservation.isNullOrBlank()) {
-              append("\n\nTool output:\n${toolObservation.take(900)}\nSummarize concisely in JSON.")
-            }
-          }
-        return@withContext engine
-          .generateOffline(
-            modelId = preferences.modelId,
-            systemPrompt = offlineSystem,
-            userPrompt = promptWithContext,
-          )
-          .map { raw -> parseStructuredResponse(raw) }
-      }
-
-      val systemPrompt =
-        buildSystemPrompt(
-          prefs = preferences,
-          memories = memories,
-          skills = skills,
-          mcpServers = mcpServers,
-          accessibilitySummary = accessibilityTreeSummary,
-          userGoal = userPrompt,
-          screenWidth = screenWidth,
-          screenHeight = screenHeight,
-        )
-      val effectivePrompt =
-        if (toolObservation.isNullOrBlank()) userPrompt
-        else "$userPrompt\n\n[Live Tool / Web / MCP Observation]\n$toolObservation\nNow synthesize the final answer concisely and return valid JSON."
-      val hasImage = screenshotJpegBytes != null && screenshotJpegBytes.isNotEmpty()
-
-      return@withContext when (provider) {
-        LlmProvider.GEMMA_ON_DEVICE ->
-          Result.failure(IllegalStateException("Handled offline above."))
-        LlmProvider.GEMINI ->
-          callGeminiGenerate(
-            apiKey = trimmedKey,
-            modelId = preferences.modelId,
-            systemPrompt = systemPrompt,
-            recentMessages = recentMessages,
-            userPrompt = effectivePrompt,
-            screenshotJpegBytes = if (hasImage) screenshotJpegBytes else null,
-          )
-        LlmProvider.ANTHROPIC ->
-          callAnthropicMessages(
-            apiKey = trimmedKey,
-            modelId = preferences.modelId,
-            systemPrompt = systemPrompt,
-            recentMessages = recentMessages,
-            userPrompt = effectivePrompt,
-            screenshotJpegBytes = if (hasImage) screenshotJpegBytes else null,
-          )
-        LlmProvider.GROQ,
-        LlmProvider.OPENAI,
-        LlmProvider.GROK_XAI,
-        LlmProvider.CUSTOM -> {
-          val base =
-            if (provider == LlmProvider.CUSTOM) preferences.customBaseUrl.trimEnd('/')
-            else provider.defaultBaseUrl
-          val activeModel =
-            if (
-              provider == LlmProvider.GROQ &&
-                hasImage &&
-                !preferences.modelId.contains("scout", ignoreCase = true) &&
-                !preferences.modelId.contains("qwen", ignoreCase = true)
-            ) {
-              "meta-llama/llama-4-scout-17b-16e-instruct"
-            } else preferences.modelId
-
-          callOpenAiCompatible(
-            provider = provider,
-            baseUrl = base,
-            apiKey = trimmedKey,
-            modelId = activeModel,
-            systemPrompt = systemPrompt,
-            recentMessages = recentMessages,
-            userPrompt = effectivePrompt,
-            screenshotJpegBytes = if (hasImage) screenshotJpegBytes else null,
+            userGoal = userPrompt,
+            screenWidth = screenWidth,
+            screenHeight = screenHeight,
           )
         }
+
+      val keysToTry =
+        if (primaryKeys.isNotEmpty()) primaryKeys
+        else if (provider == LlmProvider.CUSTOM) listOf("")
+        else emptyList()
+
+      var lastError: Throwable? = null
+      var attemptedAny = false
+
+      // 1) Try primary provider across all configured keys (multi-key rotation)
+      if (provider != LlmProvider.GEMMA_ON_DEVICE) {
+        val activeModel =
+          resolveTieredModel(
+            provider = provider,
+            configuredModel = preferences.modelId,
+            hasImage = hasImage,
+            creditSaverEnabled = preferences.creditSaverEnabled,
+            grokCreditSaverEnabled = preferences.grokCreditSaverEnabled,
+          )
+        for ((keyIdx, currentKey) in keysToTry.withIndex()) {
+          attemptedAny = true
+          val res =
+            when (provider) {
+              LlmProvider.GEMMA_ON_DEVICE ->
+                Result.failure(IllegalStateException("Handled offline."))
+              LlmProvider.GEMINI ->
+                callGeminiGenerate(
+                  apiKey = currentKey,
+                  modelId = activeModel,
+                  systemPrompt = systemPrompt,
+                  recentMessages = trimmedMessages,
+                  userPrompt = effectivePrompt,
+                  screenshotJpegBytes = if (hasImage) screenshotJpegBytes else null,
+                  onPartialText = onPartialText,
+                )
+              LlmProvider.ANTHROPIC ->
+                callAnthropicMessages(
+                  apiKey = currentKey,
+                  modelId = activeModel,
+                  systemPrompt = systemPrompt,
+                  recentMessages = trimmedMessages,
+                  userPrompt = effectivePrompt,
+                  screenshotJpegBytes = if (hasImage) screenshotJpegBytes else null,
+                )
+              LlmProvider.GROQ,
+              LlmProvider.OPENAI,
+              LlmProvider.GROK_XAI,
+              LlmProvider.CUSTOM -> {
+                val base =
+                  if (provider == LlmProvider.CUSTOM) preferences.customBaseUrl.trimEnd('/')
+                  else provider.defaultBaseUrl
+                callOpenAiCompatible(
+                  providerLabel = provider.displayName,
+                  allowJsonFormat = provider != LlmProvider.CUSTOM,
+                  baseUrl = base,
+                  apiKey = currentKey,
+                  modelId = activeModel,
+                  systemPrompt = systemPrompt,
+                  recentMessages = trimmedMessages,
+                  userPrompt = effectivePrompt,
+                  screenshotJpegBytes = if (hasImage) screenshotJpegBytes else null,
+                  onPartialText = onPartialText,
+                )
+              }
+            }
+          if (res.isSuccess) {
+            onRouterUsed("${provider.displayName} • $activeModel", keyIdx, keyIdx > 0)
+            return@withContext res
+          }
+          lastError = res.exceptionOrNull()
+          val errMsg = lastError?.message.orEmpty()
+          // Continue rotating on quota / rate-limit / timeout / transient server error
+          val retryable = isRetryableFailoverError(errMsg)
+          if (!retryable && availableRouters.isEmpty()) break
+        }
       }
+
+      // 2) Failover across unlimited user-configured free-router endpoints (OpenRouter, OmniRoute, etc.)
+      for (router in availableRouters) {
+        val modelForRouter =
+          when {
+            hasImage -> router.visionModel.ifBlank { router.defaultModel }
+            preferences.creditSaverEnabled -> router.fastModel.ifBlank { router.defaultModel }
+            else -> router.defaultModel
+          }
+        val routerKeys =
+          router.apiKeys.map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("") }
+        for ((kIdx, rKey) in routerKeys.withIndex()) {
+          attemptedAny = true
+          val base = router.baseUrl.trimEnd('/')
+          val res =
+            callOpenAiCompatible(
+              providerLabel = router.name,
+              allowJsonFormat = !base.contains("localhost") && !base.contains("127.0.0.1"),
+              baseUrl = base,
+              apiKey = rKey,
+              modelId = modelForRouter,
+              systemPrompt = systemPrompt,
+              recentMessages = trimmedMessages,
+              userPrompt = effectivePrompt,
+              screenshotJpegBytes = if (hasImage) screenshotJpegBytes else null,
+              onPartialText = onPartialText,
+              extraHeaders =
+                if (base.contains("openrouter.ai")) {
+                  mapOf("HTTP-Referer" to "https://roamies.app", "X-Title" to "Roamies Mobile")
+                } else emptyMap(),
+            )
+          if (res.isSuccess) {
+            onRouterSuccess(router.id)
+            onRouterUsed("${router.name} • $modelForRouter", kIdx, true)
+            return@withContext res
+          }
+          lastError = res.exceptionOrNull()
+          val msg = lastError?.message.orEmpty()
+          if (msg.contains("429") || msg.contains("quota", ignoreCase = true) || msg.contains("rate", ignoreCase = true)) {
+            onRouter429(router.id)
+            // Move on to next key or next router
+          }
+        }
+      }
+
+      // 3) Final offline safety net if Gemma 4 model is already cached locally
+      val gemmaEngine = offlineGemmaEngine
+      if (gemmaEngine != null && provider != LlmProvider.GEMMA_ON_DEVICE) {
+        val offlineFallback =
+          runOfflineGemmaFallback(
+            preferences = preferences,
+            memories = memories,
+            skills = skills,
+            mcpServers = mcpServers,
+            accessibilityTreeSummary = accessibilityTreeSummary,
+            recentMessages = trimmedMessages,
+            userPrompt = userPrompt,
+            toolObservation = toolObservation,
+          )
+        if (offlineFallback.isSuccess) {
+          onRouterUsed("Gemma 4 Fallback", 0, true)
+          return@withContext offlineFallback
+        }
+      }
+
+      return@withContext Result.failure(
+        lastError
+          ?: IllegalStateException(
+            if (attemptedAny) "All configured providers and routers failed."
+            else "No active API keys or routers available."
+          )
+      )
     }
+
+  private suspend fun runOfflineGemmaFallback(
+    preferences: RoamiesPreferences,
+    memories: List<MemoryEntity>,
+    skills: List<SkillEntity>,
+    mcpServers: List<McpServerEntity>,
+    accessibilityTreeSummary: String?,
+    recentMessages: List<ChatMessageEntity>,
+    userPrompt: String,
+    toolObservation: String?,
+  ): Result<StructuredBuddyResponse> {
+    val engine =
+      offlineGemmaEngine
+        ?: return Result.failure(IllegalStateException("Offline Gemma engine unavailable."))
+    val offlineSystem =
+      buildCompactOfflinePrompt(
+        prefs = preferences,
+        memories = memories,
+        skills = skills,
+        mcpServers = mcpServers,
+        accessibilitySummary = accessibilityTreeSummary,
+      )
+    val offlineHistory =
+      recentMessages.takeLast(3).joinToString("\n") { msg ->
+        "${if (msg.role == "user") "User" else "Assistant"}: ${msg.text.take(180)}"
+      }
+    val promptWithContext =
+      buildString {
+        if (offlineHistory.isNotBlank()) {
+          append("Recent turns:\n$offlineHistory\n\n")
+        }
+        append("User: $userPrompt")
+        if (!toolObservation.isNullOrBlank()) {
+          append("\n\nTool output:\n${toolObservation.take(900)}\nSummarize concisely in JSON.")
+        }
+      }
+    return engine
+      .generateOffline(
+        modelId = preferences.modelId,
+        systemPrompt = offlineSystem,
+        userPrompt = promptWithContext,
+      )
+      .map { raw -> parseStructuredResponse(raw) }
+  }
 
   private fun testOpenAiCompatible(
     provider: LlmProvider,
@@ -398,7 +585,8 @@ class LlmApiClient(
   }
 
   private fun callOpenAiCompatible(
-    provider: LlmProvider,
+    providerLabel: String,
+    allowJsonFormat: Boolean,
     baseUrl: String,
     apiKey: String,
     modelId: String,
@@ -406,6 +594,8 @@ class LlmApiClient(
     recentMessages: List<ChatMessageEntity>,
     userPrompt: String,
     screenshotJpegBytes: ByteArray?,
+    onPartialText: (String) -> Unit = {},
+    extraHeaders: Map<String, String> = emptyMap(),
   ): Result<StructuredBuddyResponse> {
     val messagesArray =
       JSONArray().apply {
@@ -415,7 +605,7 @@ class LlmApiClient(
             put("content", systemPrompt)
           }
         )
-        recentMessages.takeLast(6).forEach { msg ->
+        recentMessages.forEach { msg ->
           put(
             JSONObject().apply {
               put("role", if (msg.role == "user") "user" else "assistant")
@@ -447,7 +637,8 @@ class LlmApiClient(
         put("messages", messagesArray)
         put("temperature", 0.35)
         put("max_tokens", 1300)
-        if (provider != LlmProvider.CUSTOM) {
+        put("stream", true)
+        if (allowJsonFormat) {
           put("response_format", JSONObject().put("type", "json_object"))
         }
       }
@@ -455,28 +646,70 @@ class LlmApiClient(
     val builder =
       Request.Builder()
         .url("$baseUrl/chat/completions")
+        .addHeader("Accept", "text/event-stream, application/json")
         .post(payload.toString().toRequestBody(jsonMediaType))
     if (apiKey.isNotBlank()) {
       builder.addHeader("Authorization", "Bearer $apiKey")
     }
+    extraHeaders.forEach { (k, v) -> builder.addHeader(k, v) }
 
     return try {
       httpClient.newCall(builder.build()).execute().use { resp ->
-        val raw = resp.body?.string().orEmpty()
+        val contentType = resp.header("Content-Type").orEmpty().lowercase()
         if (!resp.isSuccessful) {
+          val rawErr = resp.body?.string().orEmpty()
           return Result.failure(
-            IllegalStateException("${provider.displayName} (${resp.code}): ${extractErrorMessage(raw)}")
+            IllegalStateException("$providerLabel (${resp.code}): ${extractErrorMessage(rawErr)}")
           )
         }
-        val text = extractOpenAiText(raw)
-        if (text.isBlank()) Result.failure(IllegalStateException("${provider.displayName} returned empty."))
+        val text =
+          if (contentType.contains("text/event-stream")) {
+            readOpenAiSseStream(resp, onPartialText)
+          } else {
+            val raw = resp.body?.string().orEmpty()
+            extractOpenAiText(raw).also { if (it.isNotBlank()) onPartialText(extractPartialSpokenPreview(it)) }
+          }
+        if (text.isBlank()) Result.failure(IllegalStateException("$providerLabel returned empty."))
         else Result.success(parseStructuredResponse(text))
       }
     } catch (e: IOException) {
-      Result.failure(IOException("${provider.displayName} network error: ${e.message ?: "Timed out"}"))
+      Result.failure(IOException("$providerLabel network error: ${e.message ?: "Timed out"}"))
     } catch (e: Exception) {
       Result.failure(e)
     }
+  }
+
+  private fun readOpenAiSseStream(
+    resp: okhttp3.Response,
+    onPartialText: (String) -> Unit,
+  ): String {
+    val bodyStream = resp.body?.byteStream() ?: return ""
+    val buffer = StringBuilder()
+    var lastPreview = ""
+    BufferedReader(InputStreamReader(bodyStream, Charsets.UTF_8)).use { reader ->
+      while (true) {
+        val line = reader.readLine() ?: break
+        val trimmed = line.trim()
+        if (!trimmed.startsWith("data:")) continue
+        val data = trimmed.removePrefix("data:").trim()
+        if (data == "[DONE]") break
+        runCatching {
+          val obj = JSONObject(data)
+          val choices = obj.optJSONArray("choices") ?: return@runCatching
+          val delta = choices.optJSONObject(0)?.optJSONObject("delta")
+          val chunk = delta?.optString("content").orEmpty()
+          if (chunk.isNotEmpty()) {
+            buffer.append(chunk)
+            val preview = extractPartialSpokenPreview(buffer.toString())
+            if (preview.isNotBlank() && preview != lastPreview) {
+              lastPreview = preview
+              onPartialText(preview)
+            }
+          }
+        }
+      }
+    }
+    return buffer.toString()
   }
 
   private fun callGeminiGenerate(
@@ -486,9 +719,10 @@ class LlmApiClient(
     recentMessages: List<ChatMessageEntity>,
     userPrompt: String,
     screenshotJpegBytes: ByteArray?,
+    onPartialText: (String) -> Unit = {},
   ): Result<StructuredBuddyResponse> {
     val contents = JSONArray()
-    recentMessages.takeLast(6).forEach { msg ->
+    recentMessages.forEach { msg ->
       contents.put(
         JSONObject().apply {
           put("role", if (msg.role == "user") "user" else "model")
@@ -532,6 +766,35 @@ class LlmApiClient(
 
     val cleanKey = apiKey.trim().trim('"', '\'', '`', '\n', '\r', ' ')
     var lastError: Throwable = IllegalStateException("Gemini request failed.")
+    // Try SSE streaming first on generativelanguage.googleapis.com, then fallback endpoints
+    val sseUrl =
+      "https://generativelanguage.googleapis.com/v1beta/models/$modelId:streamGenerateContent?alt=sse"
+    try {
+      val sseReq =
+        Request.Builder()
+          .url(sseUrl)
+          .addHeader("x-goog-api-key", cleanKey)
+          .addHeader("Accept", "text/event-stream")
+          .post(payload.toString().toRequestBody(jsonMediaType))
+          .build()
+      httpClient.newCall(sseReq).execute().use { resp ->
+        if (resp.isSuccessful) {
+          val streamed = readGeminiSseStream(resp, onPartialText)
+          if (streamed.isNotBlank()) {
+            return Result.success(parseStructuredResponse(streamed))
+          }
+        } else {
+          val raw = resp.body?.string().orEmpty()
+          lastError = IllegalStateException("Gemini (${resp.code}): ${extractErrorMessage(raw)}")
+          if (resp.code == 429) return Result.failure(lastError)
+        }
+      }
+    } catch (e: IOException) {
+      lastError = IOException("Gemini network error: ${e.message ?: "Timed out"}")
+    } catch (e: Exception) {
+      lastError = e
+    }
+
     for (url in geminiEndpoints(modelId, cleanKey)) {
       val req =
         Request.Builder()
@@ -554,6 +817,8 @@ class LlmApiClient(
           if (text.isBlank()) {
             lastError = IllegalStateException("Gemini returned empty.")
           } else {
+            val preview = extractPartialSpokenPreview(text)
+            if (preview.isNotBlank()) onPartialText(preview)
             return Result.success(parseStructuredResponse(text))
           }
         }
@@ -564,6 +829,133 @@ class LlmApiClient(
       }
     }
     return Result.failure(lastError)
+  }
+
+  private fun readGeminiSseStream(
+    resp: okhttp3.Response,
+    onPartialText: (String) -> Unit,
+  ): String {
+    val bodyStream = resp.body?.byteStream() ?: return ""
+    val buffer = StringBuilder()
+    var lastPreview = ""
+    BufferedReader(InputStreamReader(bodyStream, Charsets.UTF_8)).use { reader ->
+      while (true) {
+        val line = reader.readLine() ?: break
+        val trimmed = line.trim()
+        if (!trimmed.startsWith("data:")) continue
+        val data = trimmed.removePrefix("data:").trim()
+        if (data.isBlank() || data == "[DONE]") continue
+        runCatching {
+          val chunk = extractGeminiText(data)
+          if (chunk.isNotEmpty()) {
+            buffer.append(chunk)
+            val preview = extractPartialSpokenPreview(buffer.toString())
+            if (preview.isNotBlank() && preview != lastPreview) {
+              lastPreview = preview
+              onPartialText(preview)
+            }
+          }
+        }
+      }
+    }
+    return buffer.toString()
+  }
+
+  private fun isRetryableFailoverError(msg: String): Boolean {
+    val lower = msg.lowercase()
+    return lower.contains("429") ||
+      lower.contains("500") ||
+      lower.contains("502") ||
+      lower.contains("503") ||
+      lower.contains("504") ||
+      lower.contains("quota") ||
+      lower.contains("rate") ||
+      lower.contains("timeout") ||
+      lower.contains("network") ||
+      lower.contains("empty")
+  }
+
+  companion object {
+    /**
+     * Layer 3 Credit Saver: routes simple non-vision turns to low-cost mini/lite models
+     * (including Grok Credit Saver: grok-3-mini vs grok-2-vision-1212).
+     */
+    fun resolveTieredModel(
+      provider: LlmProvider,
+      configuredModel: String,
+      hasImage: Boolean,
+      creditSaverEnabled: Boolean,
+      grokCreditSaverEnabled: Boolean,
+    ): String {
+      return when (provider) {
+        LlmProvider.GROK_XAI -> {
+          when {
+            hasImage -> "grok-2-vision-1212"
+            grokCreditSaverEnabled || creditSaverEnabled -> "grok-3-mini"
+            else -> configuredModel
+          }
+        }
+        LlmProvider.GEMINI -> {
+          if (creditSaverEnabled && !hasImage && configuredModel.equals("gemini-2.5-flash", ignoreCase = true)) {
+            "gemini-2.5-flash-lite"
+          } else configuredModel
+        }
+        LlmProvider.GROQ -> {
+          when {
+            hasImage &&
+              !configuredModel.contains("scout", ignoreCase = true) &&
+              !configuredModel.contains("qwen", ignoreCase = true) ->
+              "meta-llama/llama-4-scout-17b-16e-instruct"
+            creditSaverEnabled && !hasImage &&
+              !configuredModel.contains("8b-instant", ignoreCase = true) ->
+              "llama-3.1-8b-instant"
+            else -> configuredModel
+          }
+        }
+        else -> configuredModel
+      }
+    }
+
+    /**
+     * Parses OpenRouter /api/v1/models JSON and returns models whose ID ends in `:free`
+     * or whose prompt & completion prices are both "0".
+     */
+    fun parseOpenRouterFreeModelsJson(rawJson: String): List<String> {
+      return try {
+        val data = JSONObject(rawJson).optJSONArray("data") ?: return emptyList()
+        buildList {
+          add("openrouter/free")
+          for (i in 0 until data.length()) {
+            val obj = data.optJSONObject(i) ?: continue
+            val id = obj.optString("id").trim()
+            if (id.isBlank()) continue
+            val pricing = obj.optJSONObject("pricing")
+            val promptFree = pricing?.optString("prompt")?.trim() in listOf("0", "0.0", "0.00")
+            val completionFree = pricing?.optString("completion")?.trim() in listOf("0", "0.0", "0.00")
+            if (id.endsWith(":free") || (promptFree && completionFree)) {
+              if (!contains(id)) add(id)
+            }
+          }
+        }.take(60)
+      } catch (_: Exception) {
+        emptyList()
+      }
+    }
+
+    /**
+     * Extracts partial `spokenSummary` value from an in-flight streamed JSON blob
+     * so we can show live text and kick off sentence-1 TTS before the full JSON finishes.
+     */
+    fun extractPartialSpokenPreview(partialJson: String): String {
+      val match =
+        Regex("\"spokenSummary\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)").find(partialJson)
+          ?: return ""
+      return match.groupValues[1]
+        .replace("\\n", " ")
+        .replace("\\\"", "\"")
+        .replace("\\\\", "\\")
+        .trim()
+    }
   }
 
   private fun callAnthropicMessages(
@@ -723,10 +1115,11 @@ class LlmApiClient(
           { "stepNumber": 1, "title": "Tap Export", "instruction": "Tap Export MP4.", "x": 500, "y": 540 }
         ],
         "explainCard": {
-          "cardType": "summary" | "table" | "checklist" | "diagram" | "bar_chart" | "timeline" | "worked_math" | "geometry" | "model_3d" | "quiz" | "generated_image",
-          "title": "Card Title",
-          "summary": "Clear explanation.",
-          "bullets": ["Point 1"],
+          "cardType": "summary" | "table" | "checklist" | "diagram" | "bar_chart" | "timeline" | "worked_math" | "geometry" | "model_3d" | "quiz" | "generated_image" | "web_source",
+          "title": "Short <=5 word title",
+          "summary": "Concise <=28 word in-card answer.",
+          "bullets": ["Up to 4 short <=10 word points"],
+          "fullDetails": "Optional extra notes shown only if user taps More.",
           "tableHeaders": ["Col A", "Col B"],
           "tableRows": [["1", "2"]],
           "checklistItems": ["Item 1"],
@@ -735,7 +1128,7 @@ class LlmApiClient(
           "timelineItems": [{ "timeLabel": "Phase 1", "eventLabel": "Initial setup" }],
           "mathSteps": ["Step 1: x^2 - 9 = 0", "Step 2: (x - 3)(x + 3) = 0"],
           "geometry": { "shape": "triangle" | "circle" | "vector_grid", "caption": "Right triangle" },
-          "model3dShape": "cube" | "pyramid" | "sphere",
+          "model3dShape": "sphere_globe" | "cube_box" | "pyramid_prism" | "atom_orbital" | "dna_helix" | "solar_system" | "rocket_cone" | "bar_3d",
           "quizQuestion": "Optional question",
           "quizOptions": ["Yes", "No"],
           "quizCorrectIndex": 0,
@@ -745,23 +1138,27 @@ class LlmApiClient(
         "reminderToSchedule": { "title": "Call Rahul", "delayMinutes": 20, "isRoutine": false, "routineLabel": "" },
         "skillToSave": { "name": "Export PDF", "instruction": "Open menu then tap Export." },
         "deviceActions": [
-          { "actionType": "tap" | "long_press" | "scroll" | "set_text" | "ime_enter" | "back" | "home" | "open_app" | "open_url", "targetLabel": "Search", "value": "", "x": 500, "y": 140 }
+          { "actionType": "tap" | "long_press" | "scroll" | "set_text" | "ime_enter" | "back" | "home" | "open_app" | "open_url" | "take_screenshot", "targetLabel": "Search", "value": "", "x": 500, "y": 140 }
         ],
         "continueObserving": false
       }
 
       Rules:
-      - Understand English, Hindi, and Hinglish commands seamlessly (e.g., "YouTube खोलो और पहली वीडियो चलाओ/टैप करो", "ChatGPT kholo aur prompt likh ke send karo").
+      - Understand English, Hindi, and Hinglish commands seamlessly (e.g., "YouTube खोलो और long video चलाओ", "ChatGPT kholo aur prompt likh ke send karo", "screenshot lo").
+      - CARD BREVITY: Keep explainCard scannable for a mobile floating card: title <= 5 words, summary <= 28 words, <= 4 short bullets (<= 10 words each). Put longer notes in "fullDetails".
+      - 3D MODELS: When explaining spatial/science/3D concepts ("show 3D earth/atom/dna/solar system/rocket/cube/pyramid/3d bars"), set cardType="model_3d" AND set model3dShape to one of the 8 exact IDs above. NEVER output "null" or empty strings for model3dShape.
+      - IMAGE + BOUNDS DISAMBIGUATION: Cross-check BOTH the screenshot image AND `[left,top,right,bottom]` bounds before tapping! On YouTube, distinguish vertical 9:16 "Shorts" shelf cards from wide 16:9 long-form video thumbnails. Never guess blindly—if the requested target is not clearly visible, emit scroll("down") with continueObserving=true to inspect a fresh frame!
+      - SCREENSHOT REQUESTS: If user asks to take/capture a screenshot ("take a screenshot", "capture screen", "screenshot lo"), emit deviceActions=[{"actionType":"take_screenshot"}] and continueObserving=false.
       - MULTI-STEP SCREEN ACTIONS: If the user asks to open an app and then interact inside it (ChatGPT prompt + Send, YouTube search, WhatsApp message), AND that app is NOT yet the Active App Package, emit ONLY `open_app` / `open_url` with `"continueObserving": true`.
       - LAYOUT & ORIENTATION SHIFTS: Never combine a layout-changing tap (such as Fullscreen on YouTube, Search button, or typing into a composer where Send appears afterward) with the subsequent tap in the same step! Set `"continueObserving": true` so you receive the fresh orientation (`LANDSCAPE` vs `PORTRAIT`) and updated UI tree next.
       - When the target element IS visible in the Active Screen Accessibility UI Tree (shown with `@ [x, y]`), use those exact `x, y` coordinates and `targetLabel` in `"tap"` / `"set_text"` and set `"continueObserving": false` ONLY once the entire user goal is done.
       - If user says "clear screen" / "clear drawings", set clearScreen=true.
       - If user asks Roamies directly to generate/draw/create an image (and did NOT ask to open another app like ChatGPT/Gemini to do it), set explainCard.cardType="generated_image" and put a rich prompt in "imagePrompt".
-      - If live info or webpage reading is needed and Web Search is enabled, set webSearchQuery or fetchPageUrl.
+      - If live info or webpage reading is needed and Web Search is enabled, set webSearchQuery or fetchPageUrl and set cardType="web_source" (or "summary") with concise verified bullets.
       - If an MCP tool matches the request, populate mcpToolCall.
       - Use "walkthrough" with 0..1000 coordinates to point at UI targets ("Show You How").
-      - Use "explain" with the best cardType (diagram, table, bar_chart, timeline, worked_math, geometry, model_3d, quiz, checklist, generated_image, or summary).
-      - Only populate "deviceActions" when Autonomous Hands is true (or open_app/open_url if Open Apps is enabled).
+      - Use "explain" with the best cardType (diagram, table, bar_chart, timeline, worked_math, geometry, model_3d, quiz, checklist, generated_image, web_source, or summary).
+      - Only populate "deviceActions" when Autonomous Hands is true (or open_app/open_url/take_screenshot when enabled).
       - Only populate "skillToSave" if Learn Skills is true and the user teaches a workflow ("remember how to do this").
     """.trimIndent()
   }
@@ -956,10 +1353,26 @@ class LlmApiClient(
               )
             } else null
 
-          val model3d = cardObj.optString("model3dShape", "").takeIf { it.isNotBlank() }
+          val rawModel3d = cardObj.optString("model3dShape", "").ifBlank { cardObj.optString("modelType", "") }.trim()
+          val cleanModel3d =
+            rawModel3d.takeIf {
+              it.isNotBlank() &&
+                !it.equals("null", ignoreCase = true) &&
+                !it.equals("none", ignoreCase = true) &&
+                !it.equals("undefined", ignoreCase = true) &&
+                com.example.ui.components.isSupported3dModel(it)
+            }
           val quizOptions = jsonArrayToStrings(cardObj.optJSONArray("quizOptions"))
           val title = cardObj.optString("title", "")
           val summary = cardObj.optString("summary", "")
+          val fullDetails = cardObj.optString("fullDetails", "").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+          val rawCardType = cardObj.optString("cardType", "summary")
+          val effectiveCardType =
+            if (rawCardType.equals("model_3d", ignoreCase = true) && cleanModel3d == null) {
+              if (nodes.isNotEmpty()) "diagram" else "summary"
+            } else {
+              rawCardType
+            }
 
           if (
             title.isNotBlank() ||
@@ -969,10 +1382,10 @@ class LlmApiClient(
               timeline.isNotEmpty() ||
               mathSteps.isNotEmpty() ||
               geom != null ||
-              model3d != null
+              cleanModel3d != null
           ) {
             ExplainCardContent(
-              cardType = cardObj.optString("cardType", "summary"),
+              cardType = effectiveCardType,
               title = title.ifBlank { "Roamies" },
               summary = summary.ifBlank { spoken },
               bullets = bullets,
@@ -984,11 +1397,12 @@ class LlmApiClient(
               timelineItems = timeline,
               mathSteps = mathSteps,
               geometry = geom,
-              model3dShape = model3d,
-              quizQuestion = cardObj.optString("quizQuestion", "").takeIf { it.isNotBlank() },
+              model3dShape = cleanModel3d,
+              quizQuestion = cardObj.optString("quizQuestion", "").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) },
               quizOptions = quizOptions,
               quizCorrectIndex = cardObj.optInt("quizCorrectIndex", 0),
-              quizExplanation = cardObj.optString("quizExplanation", "").takeIf { it.isNotBlank() },
+              quizExplanation = cardObj.optString("quizExplanation", "").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) },
+              fullDetails = fullDetails,
             )
           } else null
         } else null

@@ -1,8 +1,10 @@
 package com.example.data
 
 import com.example.data.local.ReminderEntity
+import com.example.data.model.CreditSaverStats
 import com.example.data.model.CursorMode
 import com.example.data.model.OverlayRuntimeState
+import com.example.data.model.RoamieMood
 import com.example.data.model.StructuredBuddyResponse
 import com.example.data.model.ToolUseAnimation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,18 @@ data class CursorVisualState(
   val tapPulseTimestamp: Long = 0L,
 )
 
+data class GazeTarget(
+  val xNorm: Int = 500,
+  val yNorm: Int = 500,
+  val activityLabel: String = "",
+  val updatedAtMs: Long = 0L,
+)
+
+data class BuddyPositionNorm(
+  val xNorm: Int = 880,
+  val yNorm: Int = 360,
+)
+
 data class FlingParticle(
   val id: Long,
   val xPx: Float,
@@ -34,6 +48,19 @@ data class FlingParticle(
   val vyPx: Float,
   val radiusDp: Float,
   val createdAtMs: Long,
+)
+
+data class DynamicErrorNotice(
+  val shortTitle: String,
+  val details: String,
+  val retryPrompt: String? = null,
+  val includeScreenOnRetry: Boolean = false,
+  val createdAtMs: Long = System.currentTimeMillis(),
+)
+
+data class MoodOverrideState(
+  val mood: RoamieMood,
+  val untilMs: Long,
 )
 
 object RuntimeOverlayBus {
@@ -66,6 +93,12 @@ object RuntimeOverlayBus {
 
   private val _cursorState = MutableStateFlow(CursorVisualState())
   val cursorState: StateFlow<CursorVisualState> = _cursorState.asStateFlow()
+
+  private val _gazeTarget = MutableStateFlow(GazeTarget())
+  val gazeTarget: StateFlow<GazeTarget> = _gazeTarget.asStateFlow()
+
+  private val _buddyPosition = MutableStateFlow(BuddyPositionNorm())
+  val buddyPosition: StateFlow<BuddyPositionNorm> = _buddyPosition.asStateFlow()
 
   private val _flingParticles = MutableStateFlow<List<FlingParticle>>(emptyList())
   val flingParticles: StateFlow<List<FlingParticle>> = _flingParticles.asStateFlow()
@@ -103,6 +136,39 @@ object RuntimeOverlayBus {
   private val _wakeWordActive = MutableStateFlow(false)
   val wakeWordActive: StateFlow<Boolean> = _wakeWordActive.asStateFlow()
 
+  private val _wakeStatusText = MutableStateFlow("Paused")
+  val wakeStatusText: StateFlow<String> = _wakeStatusText.asStateFlow()
+
+  private val _wakeLastHeard = MutableStateFlow("")
+  val wakeLastHeard: StateFlow<String> = _wakeLastHeard.asStateFlow()
+
+  private val _wakeRmsLevel = MutableStateFlow(0f)
+  val wakeRmsLevel: StateFlow<Float> = _wakeRmsLevel.asStateFlow()
+
+  private val _dynamicError = MutableStateFlow<DynamicErrorNotice?>(null)
+  val dynamicError: StateFlow<DynamicErrorNotice?> = _dynamicError.asStateFlow()
+
+  private val _moodOverride = MutableStateFlow<MoodOverrideState?>(null)
+  val moodOverride: StateFlow<MoodOverrideState?> = _moodOverride.asStateFlow()
+
+  private val _creditSaverStats = MutableStateFlow(CreditSaverStats())
+  val creditSaverStats: StateFlow<CreditSaverStats> = _creditSaverStats.asStateFlow()
+
+  private val _stopRequestedTimestamp = MutableStateFlow(0L)
+  val stopRequestedTimestamp: StateFlow<Long> = _stopRequestedTimestamp.asStateFlow()
+
+  private val _streamingPartialText = MutableStateFlow("")
+  val streamingPartialText: StateFlow<String> = _streamingPartialText.asStateFlow()
+
+  private val _activeVoiceModeLabel = MutableStateFlow("Android TTS")
+  val activeVoiceModeLabel: StateFlow<String> = _activeVoiceModeLabel.asStateFlow()
+
+  private val _isGeminiLiveConnected = MutableStateFlow(false)
+  val isGeminiLiveConnected: StateFlow<Boolean> = _isGeminiLiveConnected.asStateFlow()
+
+  private val _dizzyDriftTriggerTimestamp = MutableStateFlow(0L)
+  val dizzyDriftTriggerTimestamp: StateFlow<Long> = _dizzyDriftTriggerTimestamp.asStateFlow()
+
   fun setOverlayState(state: OverlayRuntimeState) {
     _overlayState.value = state
   }
@@ -129,8 +195,44 @@ object RuntimeOverlayBus {
     _gyroTiltY.value = tiltY.coerceIn(-1f, 1f)
   }
 
+  fun reportActivityFocus(normX: Int, normY: Int, label: String = "") {
+    _gazeTarget.value =
+      GazeTarget(
+        xNorm = normX.coerceIn(0, 1000),
+        yNorm = normY.coerceIn(0, 1000),
+        activityLabel = label.take(40),
+        updatedAtMs = System.currentTimeMillis(),
+      )
+  }
+
+  fun updateBuddyPosition(
+    winX: Int,
+    winY: Int,
+    buddySizePx: Int,
+    screenWidth: Int,
+    screenHeight: Int,
+  ) {
+    val safeW = screenWidth.coerceAtLeast(1)
+    val safeH = screenHeight.coerceAtLeast(1)
+    val cx = (((winX + buddySizePx / 2f) / safeW) * 1000f).toInt().coerceIn(0, 1000)
+    val cy = (((winY + buddySizePx / 2f) / safeH) * 1000f).toInt().coerceIn(0, 1000)
+    _buddyPosition.value = BuddyPositionNorm(cx, cy)
+  }
+
   fun setWakeWordActive(active: Boolean) {
     _wakeWordActive.value = active
+  }
+
+  fun setWakeStatusText(status: String) {
+    _wakeStatusText.value = status
+  }
+
+  fun setWakeLastHeard(text: String) {
+    _wakeLastHeard.value = text.take(80)
+  }
+
+  fun setWakeRmsLevel(level: Float) {
+    _wakeRmsLevel.value = level.coerceIn(0f, 1f)
   }
 
   fun setToolAnimation(animation: ToolUseAnimation) {
@@ -161,16 +263,19 @@ object RuntimeOverlayBus {
     scrollDirection: String = "down",
     pulseTap: Boolean = false,
   ) {
+    val safeX = targetX.coerceIn(10, 990)
+    val safeY = targetY.coerceIn(10, 990)
     _cursorState.value =
       CursorVisualState(
         visible = true,
         mode = mode,
-        targetX = targetX.coerceIn(10, 990),
-        targetY = targetY.coerceIn(10, 990),
+        targetX = safeX,
+        targetY = safeY,
         label = label,
         scrollDirection = scrollDirection,
         tapPulseTimestamp = if (pulseTap) System.currentTimeMillis() else _cursorState.value.tapPulseTimestamp,
       )
+    reportActivityFocus(safeX, safeY, label)
   }
 
   fun clearCursor() {
@@ -262,11 +367,130 @@ object RuntimeOverlayBus {
     _statusBanner.value = message
   }
 
+  fun reportDynamicError(
+    shortTitle: String,
+    details: String,
+    retryPrompt: String? = null,
+    includeScreenOnRetry: Boolean = false,
+  ) {
+    val cleanTitle = toTwoWordErrorTitle(shortTitle)
+    _dynamicError.value =
+      DynamicErrorNotice(
+        shortTitle = cleanTitle,
+        details = details.trim().ifBlank { cleanTitle },
+        retryPrompt = retryPrompt,
+        includeScreenOnRetry = includeScreenOnRetry,
+        createdAtMs = System.currentTimeMillis(),
+      )
+    _statusBanner.value = null
+    triggerMood(RoamieMood.OOPS_ERROR, durationMs = 2400L)
+  }
+
+  fun clearDynamicError() {
+    _dynamicError.value = null
+  }
+
+  fun triggerMood(mood: RoamieMood, durationMs: Long = 1800L) {
+    _moodOverride.value = MoodOverrideState(mood = mood, untilMs = System.currentTimeMillis() + durationMs)
+  }
+
+  fun clearMoodOverride() {
+    _moodOverride.value = null
+  }
+
+  fun classifyShortErrorTitle(rawMessage: String?, fallback: String = "API Error"): String {
+    val msg = rawMessage.orEmpty().lowercase()
+    return when {
+      msg.contains("image") && (msg.contains("fail") || msg.contains("returned text") || msg.contains("empty")) -> "Image Failed"
+      msg.contains("401") || msg.contains("403") || msg.contains("api key") || msg.contains("invalid") && msg.contains("key") -> "Key Invalid"
+      msg.contains("429") || msg.contains("quota") || msg.contains("rate") -> "Quota Hit"
+      msg.contains("offline") || msg.contains("unable to resolve host") || msg.contains("timeout") || msg.contains("network") -> "Net Offline"
+      msg.contains("screen") || msg.contains("projection") -> "No Screen"
+      msg.contains("accessibility") || msg.contains("tap") -> "Tap Failed"
+      else -> toTwoWordErrorTitle(fallback)
+    }
+  }
+
+  private fun toTwoWordErrorTitle(raw: String): String {
+    val words = raw.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    return when {
+      words.isEmpty() -> "API Error"
+      words.size == 1 -> words[0].take(16)
+      else -> "${words[0]} ${words[1]}".take(20)
+    }
+  }
+
   fun setHasScreenVisionGrant(granted: Boolean) {
     _hasScreenVisionGrant.value = granted
   }
 
   fun setAccessibilityConnected(connected: Boolean) {
     _accessibilityConnected.value = connected
+  }
+
+  fun recordLocalFastHit(estimatedTokensSaved: Long = 850L) {
+    val cur = _creditSaverStats.value
+    _creditSaverStats.value = cur.copy(
+      localFastHits = cur.localFastHits + 1,
+      estimatedTokensSaved = cur.estimatedTokensSaved + estimatedTokensSaved,
+      activeRouterLabel = "Local Fast",
+    )
+  }
+
+  fun recordVisionSkip(estimatedTokensSaved: Long = 1200L) {
+    val cur = _creditSaverStats.value
+    _creditSaverStats.value = cur.copy(
+      visionSkips = cur.visionSkips + 1,
+      estimatedTokensSaved = cur.estimatedTokensSaved + estimatedTokensSaved,
+    )
+  }
+
+  fun recordTokensSaved(tokens: Long) {
+    if (tokens <= 0L) return
+    val cur = _creditSaverStats.value
+    _creditSaverStats.value = cur.copy(estimatedTokensSaved = cur.estimatedTokensSaved + tokens)
+  }
+
+  fun setActiveRouterTelemetry(label: String, keyIndex: Int = 0, didFailover: Boolean = false) {
+    val cur = _creditSaverStats.value
+    _creditSaverStats.value = cur.copy(
+      activeRouterLabel = label.take(28),
+      activeKeyIndex = keyIndex,
+      failoverCount = if (didFailover) cur.failoverCount + 1 else cur.failoverCount,
+    )
+  }
+
+  fun resetCreditSaverStats() {
+    _creditSaverStats.value = CreditSaverStats()
+  }
+
+  fun requestStop() {
+    _stopRequestedTimestamp.value = System.currentTimeMillis()
+  }
+
+  fun clearStop() {
+    _stopRequestedTimestamp.value = 0L
+  }
+
+  fun isStopRequestedSince(startedAtMs: Long): Boolean =
+    _stopRequestedTimestamp.value >= startedAtMs && _stopRequestedTimestamp.value > 0L
+
+  fun setStreamingPartialText(text: String) {
+    _streamingPartialText.value = text
+  }
+
+  fun setActiveVoiceModeLabel(label: String) {
+    _activeVoiceModeLabel.value = label
+  }
+
+  fun setGeminiLiveConnected(connected: Boolean) {
+    _isGeminiLiveConnected.value = connected
+  }
+
+  fun triggerDizzyDrift(durationMs: Long = 3000L) {
+    val now = System.currentTimeMillis()
+    _dizzyDriftTriggerTimestamp.value = now
+    _dizzyUntilMillis.value = now + durationMs
+    triggerMood(RoamieMood.DIZZY_FLING, durationMs = durationMs)
   }
 }

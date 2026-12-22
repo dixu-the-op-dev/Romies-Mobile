@@ -29,7 +29,7 @@ class MediaProjectionPromptActivity : ComponentActivity() {
         startForegroundService(serviceIntent)
       } else {
         RuntimeOverlayBus.setHasScreenVisionGrant(false)
-        RuntimeOverlayBus.setStatusBanner("Screen Vision permission was declined.")
+        RuntimeOverlayBus.reportDynamicError("No Screen", "Screen Vision permission was declined.")
       }
       finish()
     }

@@ -53,10 +53,13 @@ import com.example.ai.OfflineGemmaVariant
 import com.example.ai.OfflineModelStatus
 import com.example.data.local.ApiKeyState
 import com.example.data.local.RoamiesPreferences
+import com.example.data.model.CreditSaverStats
 import com.example.data.model.LlmProvider
+import com.example.data.model.RouterEndpointEntry
 import com.example.ui.ConnectionTestState
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.iosStaggeredReveal
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -65,6 +68,10 @@ fun ModelPanelScreen(
   apiKeys: ApiKeyState,
   modelTestState: ConnectionTestState,
   offlineStatus: OfflineModelStatus = OfflineModelStatus(),
+  routerEndpoints: List<RouterEndpointEntry> = emptyList(),
+  creditSaverStats: CreditSaverStats = CreditSaverStats(),
+  isDiscoveringOpenRouter: Boolean = false,
+  openRouterFreeModels: List<String> = emptyList(),
   onSelectProvider: (LlmProvider) -> Unit,
   onSelectModelId: (String) -> Unit,
   onSetCustomBaseUrl: (String) -> Unit,
@@ -73,6 +80,18 @@ fun ModelPanelScreen(
   onDownloadOfflineModel: (OfflineGemmaVariant, String) -> Unit = { _, _ -> },
   onImportOfflineModel: (Uri, OfflineGemmaVariant) -> Unit = { _, _ -> },
   onDeleteOfflineModel: (OfflineGemmaVariant) -> Unit = {},
+  onToggleCreditSaver: (Boolean) -> Unit = {},
+  onToggleGrokCreditSaver: (Boolean) -> Unit = {},
+  onToggleUiTreeFirst: (Boolean) -> Unit = {},
+  onToggleFrameDiff: (Boolean) -> Unit = {},
+  onToggleGeminiLive: (Boolean) -> Unit = {},
+  onChangeMaxAgentSteps: (Int) -> Unit = {},
+  onResetCreditSaverStats: () -> Unit = {},
+  onUpsertRouter: (RouterEndpointEntry) -> Unit = {},
+  onToggleRouter: (String, Boolean) -> Unit = { _, _ -> },
+  onDeleteRouter: (String) -> Unit = {},
+  onClearRouterCooldown: (String) -> Unit = {},
+  onDiscoverOpenRouterFree: (String) -> Unit = {},
 ) {
   val selectedProvider = preferences.llmProvider
   var apiKeyInput by remember(selectedProvider) {
@@ -108,7 +127,7 @@ fun ModelPanelScreen(
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     item {
-      PanelCard(modifier = Modifier.testTag("model_provider_card")) {
+      PanelCard(modifier = Modifier.iosStaggeredReveal(0).testTag("model_provider_card")) {
         Text(
           text = "Thinking & Vision Model Provider",
           style = MaterialTheme.typography.titleMedium,
@@ -129,6 +148,7 @@ fun ModelPanelScreen(
             FilterChip(
               selected = selectedProvider == provider,
               onClick = { onSelectProvider(provider) },
+              colors = roamiesChipColors(),
               label = { Text(provider.displayName) },
               modifier = Modifier.testTag("provider_chip_${provider.id}"),
             )
@@ -152,6 +172,7 @@ fun ModelPanelScreen(
                 modelInput = suggested
                 onSelectModelId(suggested)
               },
+              colors = roamiesChipColors(),
               label = { Text(suggested) },
             )
           }
@@ -209,7 +230,7 @@ fun ModelPanelScreen(
 
     if (selectedProvider == LlmProvider.GEMMA_ON_DEVICE) {
       item {
-        PanelCard(modifier = Modifier.testTag("offline_gemma_card")) {
+        PanelCard(modifier = Modifier.iosStaggeredReveal(1).testTag("offline_gemma_card")) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -351,7 +372,7 @@ fun ModelPanelScreen(
       val activeVariant = OfflineGemmaVariant.fromId(modelInput)
       val offlineReady = offlineStatus.isInstalled(activeVariant)
 
-      PanelCard(modifier = Modifier.testTag("model_credentials_card")) {
+      PanelCard(modifier = Modifier.iosStaggeredReveal(2).testTag("model_credentials_card")) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -384,7 +405,7 @@ fun ModelPanelScreen(
           label = {
             Text(
               if (isOfflineProvider) "HF Read Token (hf_... for gated Gemma 4 downloads)"
-              else "Enter ${selectedProvider.displayName} API Key"
+              else "Enter ${selectedProvider.displayName} API Key(s) — comma/newline for rotation"
             )
           },
           leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
@@ -398,7 +419,8 @@ fun ModelPanelScreen(
           },
           visualTransformation =
             if (revealKey) VisualTransformation.None else PasswordVisualTransformation(),
-          singleLine = true,
+          singleLine = isOfflineProvider || !revealKey,
+          maxLines = if (revealKey && !isOfflineProvider) 4 else 1,
           modifier = Modifier.fillMaxWidth().testTag("provider_api_key_input"),
         )
 
@@ -448,6 +470,34 @@ fun ModelPanelScreen(
           else -> Spacer(Modifier.size(0.dp))
         }
       }
+    }
+
+    item {
+      CreditSaverControlCard(
+        preferences = preferences,
+        stats = creditSaverStats,
+        onToggleCreditSaver = onToggleCreditSaver,
+        onToggleGrokCreditSaver = onToggleGrokCreditSaver,
+        onToggleUiTreeFirst = onToggleUiTreeFirst,
+        onToggleFrameDiff = onToggleFrameDiff,
+        onToggleGeminiLive = onToggleGeminiLive,
+        onChangeMaxAgentSteps = onChangeMaxAgentSteps,
+        onResetStats = onResetCreditSaverStats,
+      )
+    }
+
+    item {
+      RouterPoolCard(
+        routers = routerEndpoints,
+        isDiscoveringOpenRouter = isDiscoveringOpenRouter,
+        openRouterFreeModels = openRouterFreeModels,
+        openRouterApiKeyHint = "",
+        onUpsertRouter = onUpsertRouter,
+        onToggleRouter = onToggleRouter,
+        onDeleteRouter = onDeleteRouter,
+        onClearCooldown = onClearRouterCooldown,
+        onDiscoverOpenRouterFree = onDiscoverOpenRouterFree,
+      )
     }
   }
 }

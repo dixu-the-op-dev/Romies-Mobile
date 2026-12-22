@@ -1,156 +1,258 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="Roamies Mobile — Obsidian Mint-Teal LED AI Sidekick Banner">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" width="1200" height="440" role="img" aria-label="Roamies Mobile — iOS Liquid Glass AI Sidekick Banner">
   <defs>
-    <radialGradient id="bgRadial" cx="28%" cy="35%" r="80%">
-      <stop offset="0%" stop-color="#11332D" />
-      <stop offset="48%" stop-color="#0B1319" />
-      <stop offset="100%" stop-color="#070A0E" />
-    </radialGradient>
-    <radialGradient id="mintGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.45" />
-      <stop offset="55%" stop-color="#22C55E" stop-opacity="0.16" />
+    <linearGradient id="bgBase" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#07131A" />
+      <stop offset="52%" stop-color="#0A111D" />
+      <stop offset="100%" stop-color="#0C0F22" />
+    </linearGradient>
+
+    <radialGradient id="orbMint" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.44" />
+      <stop offset="55%" stop-color="#10B981" stop-opacity="0.14" />
       <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0" />
     </radialGradient>
-    <radialGradient id="buddyShadow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#020406" stop-opacity="0.85" />
-      <stop offset="65%" stop-color="#020406" stop-opacity="0.35" />
-      <stop offset="100%" stop-color="#020406" stop-opacity="0" />
+
+    <radialGradient id="orbIndigo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#818CF8" stop-opacity="0.46" />
+      <stop offset="55%" stop-color="#60A5FA" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="glassCard" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#152229" stop-opacity="0.92" />
-      <stop offset="100%" stop-color="#0D141B" stop-opacity="0.88" />
+
+    <radialGradient id="orbCyan" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#67E8F9" stop-opacity="0.30" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="roamieBodyGrad" cx="30%" cy="25%" r="80%">
+      <stop offset="0%" stop-color="#E0FFF9" />
+      <stop offset="28%" stop-color="#67E8F9" />
+      <stop offset="58%" stop-color="#2DD4BF" />
+      <stop offset="85%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#065F46" />
+    </radialGradient>
+
+    <radialGradient id="skydiveCloudOuter" cx="42%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="48%" stop-color="#DBEAFE" />
+      <stop offset="82%" stop-color="#93C5FD" />
+      <stop offset="100%" stop-color="#818CF8" />
+    </radialGradient>
+
+    <linearGradient id="skydiveCoreGrad" x1="18%" y1="12%" x2="88%" y2="88%">
+      <stop offset="0%" stop-color="#3B82F6" />
+      <stop offset="55%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#1E1B4B" />
     </linearGradient>
-    <linearGradient id="mintText" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#A7F3D0" />
-      <stop offset="50%" stop-color="#2DD4BF" />
-      <stop offset="100%" stop-color="#22C55E" />
+
+    <linearGradient id="glassSurface" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.52" />
     </linearGradient>
-    <pattern id="hudGrid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#2DD4BF" stroke-opacity="0.06" stroke-width="1" />
+
+    <linearGradient id="glassBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55" />
+      <stop offset="50%" stop-color="#67E8F9" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.38" />
+    </linearGradient>
+
+    <linearGradient id="heroTitleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E0FFF9" />
+      <stop offset="45%" stop-color="#2DD4BF" />
+      <stop offset="100%" stop-color="#93C5FD" />
+    </linearGradient>
+
+    <linearGradient id="shimmerSweep" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <radialGradient id="buddyShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#020408" stop-opacity="0.78" />
+      <stop offset="65%" stop-color="#020408" stop-opacity="0.30" />
+      <stop offset="100%" stop-color="#020408" stop-opacity="0" />
+    </radialGradient>
+
+    <pattern id="dotGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="14" cy="14" r="1" fill="#99F6E4" fill-opacity="0.12" />
     </pattern>
-    <filter id="ledBloom" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="4" result="blur" />
+
+    <filter id="softGlow" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="5" result="blur" />
       <feMerge>
         <feMergeNode in="blur" />
         <feMergeNode in="SourceGraphic" />
       </feMerge>
     </filter>
+
+    <clipPath id="cardClip">
+      <rect width="1200" height="440" rx="28" />
+    </clipPath>
+    <clipPath id="stripClip">
+      <rect x="0" y="0" width="590" height="84" rx="22" />
+    </clipPath>
   </defs>
 
-  <!-- Obsidian-Emerald Background + Subtle HUD Grid -->
-  <rect width="1200" height="420" rx="22" fill="url(#bgRadial)" />
-  <rect width="1200" height="420" rx="22" fill="url(#hudGrid)" />
-  <rect x="1.5" y="1.5" width="1197" height="417" rx="21" fill="none" stroke="#2DD4BF" stroke-opacity="0.28" stroke-width="1.5" />
+  <g clip-path="url(#cardClip)">
+    <!-- Base Mesh Backdrop -->
+    <rect width="1200" height="440" fill="url(#bgBase)" />
+    <rect width="1200" height="440" fill="url(#dotGrid)" />
 
-  <!-- Ambient Glows -->
-  <circle cx="945" cy="200" r="185" fill="url(#mintGlow)" />
-  <circle cx="170" cy="70" r="160" fill="url(#mintGlow)" opacity="0.45" />
+    <!-- Animated Drifting Liquid Glass Ambient Orbs -->
+    <circle cx="210" cy="80" r="260" fill="url(#orbMint)">
+      <animate attributeName="cx" values="210;275;210" dur="12s" repeatCount="indefinite" />
+      <animate attributeName="cy" values="80;115;80" dur="12s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="980" cy="180" r="270" fill="url(#orbIndigo)">
+      <animate attributeName="cx" values="980;925;980" dur="14s" repeatCount="indefinite" />
+      <animate attributeName="cy" values="180;145;180" dur="14s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="700" cy="400" r="240" fill="url(#orbCyan)">
+      <animate attributeName="cx" values="700;760;700" dur="16s" repeatCount="indefinite" />
+    </circle>
 
-  <!-- Left Title & Liquid Glass Spec -->
-  <g transform="translate(64, 62)">
-    <rect x="0" y="0" width="236" height="30" rx="15" fill="#102523" stroke="#2DD4BF" stroke-opacity="0.55" stroke-width="1.2" />
-    <circle cx="18" cy="15" r="5" fill="#22C55E" />
-    <text x="32" y="20" fill="#A7F3D0" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700" letter-spacing="1.1">ANDROID APK • v1.0</text>
+    <!-- Specular Top Edge Rim -->
+    <rect x="1.2" y="1.2" width="1197.6" height="437.6" rx="27" fill="none" stroke="url(#glassBorder)" stroke-width="1.6" />
+    <line x1="90" y1="1.8" x2="1110" y2="1.8" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.5" />
 
-    <text x="0" y="88" fill="#F8FAFC" font-family="'Space Grotesk', 'Outfit', 'Inter', system-ui, sans-serif" font-size="56" font-weight="800" letter-spacing="-1">Roamies <tspan fill="url(#mintText)">Mobile</tspan></text>
-    <text x="2" y="126" fill="#CBD5E1" font-family="'Inter', system-ui, sans-serif" font-size="20" font-weight="500">Floating 2D LED Sidekick • Screen Vision • Autonomous Hands</text>
+    <!-- LEFT CONTENT: iOS Liquid Glass Typography -->
+    <g transform="translate(64, 58)">
+      <!-- Live Pill Badge -->
+      <rect x="0" y="0" width="290" height="32" rx="16" fill="url(#glassSurface)" stroke="url(#glassBorder)" stroke-width="1.2" />
+      <circle cx="18" cy="16" r="5" fill="#22C55E">
+        <animate attributeName="opacity" values="1;0.38;1" dur="1.8s" repeatCount="indefinite" />
+      </circle>
+      <text x="32" y="20.5" fill="#E0FFF9" font-family="'Plus Jakarta Sans', 'JetBrains Mono', system-ui, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.0">iOS LIQUID GLASS  •  ANDROID APK</text>
 
-    <!-- 2.5D Comic Feature Strip -->
-    <g transform="translate(0, 158)">
-      <!-- Hard 2.5D Offset Shadow -->
-      <rect x="5" y="5" width="600" height="82" rx="16" fill="#04070B" />
-      <rect x="0" y="0" width="600" height="82" rx="16" fill="url(#glassCard)" stroke="#2DD4BF" stroke-width="2" />
-      <!-- Top Specular Highlight -->
-      <line x1="24" y1="1.5" x2="576" y2="1.5" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1.5" />
+      <!-- Hero Title -->
+      <text x="0" y="96" fill="#F8FAFC" font-family="'Plus Jakarta Sans', 'Space Grotesk', 'Inter', system-ui, sans-serif" font-size="60" font-weight="800" letter-spacing="-1.6">Roamies <tspan fill="url(#heroTitleGrad)">Mobile</tspan></text>
+      <text x="2" y="136" fill="#CBD5E1" font-family="'DM Sans', 'Inter', system-ui, sans-serif" font-size="19.5" font-weight="500" letter-spacing="-0.2">Floating LED Sidekick • Skydive Cloud Mode • Autonomous Hands</text>
 
-      <text x="24" y="32" fill="#2DD4BF" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700">6 GESTURES • 5 CURSOR MODES • ISOLATED :accessibility</text>
-      <text x="24" y="59" fill="#E2E8F0" font-family="'Inter', system-ui, sans-serif" font-size="14.5" font-weight="500">Groq + Gemini TTS &amp; Image Gen • 2.5D Comic Cards • Whisper Flow</text>
-    </g>
-
-    <!-- Pill Badges -->
-    <g transform="translate(0, 266)">
-      <rect x="0" y="0" width="142" height="32" rx="16" fill="#0E1C22" stroke="#22C55E" stroke-opacity="0.65" />
-      <text x="71" y="20.5" text-anchor="middle" fill="#86EFAC" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">Kotlin + Compose</text>
-
-      <rect x="154" y="0" width="136" height="32" rx="16" fill="#0E1C22" stroke="#2DD4BF" stroke-opacity="0.55" />
-      <text x="222" y="20.5" text-anchor="middle" fill="#99F6E4" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">SDK 26 → 35</text>
-
-      <rect x="302" y="0" width="148" height="32" rx="16" fill="#0E1C22" stroke="#2DD4BF" stroke-opacity="0.55" />
-      <text x="376" y="20.5" text-anchor="middle" fill="#99F6E4" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700">Liquid Glass UI</text>
-    </g>
-  </g>
-
-  <!-- Right Side: Background-Free 2D LED Roamie Buddy + Elliptical Drop Shadow + Comic Speech Bubble + Cursor -->
-  <g transform="translate(815, 58)">
-    <!-- 2.5D Comic Speech Bubble -->
-    <g transform="translate(-85, 0)">
-      <rect x="4" y="4" width="218" height="58" rx="14" fill="#04070B" />
-      <rect x="0" y="0" width="218" height="58" rx="14" fill="#121C24" stroke="#22C55E" stroke-width="2" />
-      <polygon points="154,58 176,58 188,73" fill="#04070B" />
-      <polygon points="151,57 173,57 183,70" fill="#121C24" stroke="#22C55E" stroke-width="2" />
-      <line x1="152" y1="57" x2="173" y2="57" stroke="#121C24" stroke-width="3" />
-      <text x="16" y="24" fill="#22C55E" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">ROAMIE LED</text>
-      <text x="16" y="44" fill="#F8FAFC" font-family="'Inter', system-ui, sans-serif" font-size="13.5" font-weight="600">Tap, Look &amp; Act Live!</text>
-    </g>
-
-    <!-- Fling Water/Mint Droplet Trail -->
-    <circle cx="48" cy="215" r="5" fill="#2DD4BF" opacity="0.55" />
-    <circle cx="26" cy="236" r="3.5" fill="#22C55E" opacity="0.45" />
-    <circle cx="62" cy="246" r="4" fill="#A7F3D0" opacity="0.38" />
-
-    <!-- Elliptical Ground Drop Shadow (6dp-style) -->
-    <ellipse cx="145" cy="288" rx="68" ry="13" fill="url(#buddyShadow)" />
-
-    <!-- 2D Pixel LED-Matrix Sphere Mascot (No Box Background) -->
-    <g transform="translate(65, 92)" filter="url(#ledBloom)">
-      <!-- Circular LED Matrix Body -->
-      <circle cx="80" cy="80" r="78" fill="#0C2424" fill-opacity="0.72" stroke="#2DD4BF" stroke-opacity="0.45" stroke-width="1.5" />
-
-      <!-- Outer Matrix Dots -->
-      <g fill="#1F7A70" opacity="0.58">
-        <rect x="44" y="16" width="8" height="8" rx="2" /><rect x="56" y="16" width="8" height="8" rx="2" /><rect x="68" y="16" width="8" height="8" rx="2" /><rect x="80" y="16" width="8" height="8" rx="2" /><rect x="92" y="16" width="8" height="8" rx="2" /><rect x="104" y="16" width="8" height="8" rx="2" />
-        <rect x="32" y="28" width="8" height="8" rx="2" /><rect x="116" y="28" width="8" height="8" rx="2" />
-        <rect x="20" y="40" width="8" height="8" rx="2" /><rect x="128" y="40" width="8" height="8" rx="2" />
-        <rect x="16" y="52" width="8" height="8" rx="2" /><rect x="136" y="52" width="8" height="8" rx="2" />
-        <rect x="16" y="64" width="8" height="8" rx="2" /><rect x="136" y="64" width="8" height="8" rx="2" />
-        <rect x="16" y="76" width="8" height="8" rx="2" /><rect x="136" y="76" width="8" height="8" rx="2" />
-        <rect x="16" y="88" width="8" height="8" rx="2" /><rect x="136" y="88" width="8" height="8" rx="2" />
-        <rect x="20" y="100" width="8" height="8" rx="2" /><rect x="128" y="100" width="8" height="8" rx="2" />
-        <rect x="32" y="112" width="8" height="8" rx="2" /><rect x="116" y="112" width="8" height="8" rx="2" />
-        <rect x="44" y="124" width="8" height="8" rx="2" /><rect x="56" y="124" width="8" height="8" rx="2" /><rect x="68" y="124" width="8" height="8" rx="2" /><rect x="80" y="124" width="8" height="8" rx="2" /><rect x="92" y="124" width="8" height="8" rx="2" /><rect x="104" y="124" width="8" height="8" rx="2" />
+      <!-- Frosted Glass Highlight Card with Shimmer Sweep -->
+      <g transform="translate(0, 166)">
+        <rect x="0" y="0" width="590" height="84" rx="22" fill="url(#glassSurface)" stroke="url(#glassBorder)" stroke-width="1.3" />
+        <line x1="28" y1="1.2" x2="562" y2="1.2" stroke="#FFFFFF" stroke-opacity="0.48" stroke-width="1.3" />
+        <g clip-path="url(#stripClip)">
+          <rect x="-260" y="-20" width="200" height="140" fill="url(#shimmerSweep)" transform="skewX(-24)">
+            <animate attributeName="x" values="-280;780" dur="5.2s" repeatCount="indefinite" />
+          </rect>
+        </g>
+        <text x="24" y="34" fill="#67E8F9" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700" letter-spacing="0.4">105+ ANIMATIONS  •  9 COMPANIONS  •  4-LAYER CREDIT SAVER</text>
+        <text x="24" y="61" fill="#E2E8F0" font-family="'DM Sans', 'Inter', system-ui, sans-serif" font-size="14.5" font-weight="500">Hands-Free Wake Word • 3s Pixel Radial Menu • Multi-Router Free Token Pool</text>
       </g>
 
-      <!-- Mid-tone Mint Matrix Fill -->
-      <g fill="#2DD4BF" opacity="0.65">
-        <rect x="44" y="28" width="8" height="8" rx="2" /><rect x="56" y="28" width="8" height="8" rx="2" /><rect x="68" y="28" width="8" height="8" rx="2" /><rect x="80" y="28" width="8" height="8" rx="2" /><rect x="92" y="28" width="8" height="8" rx="2" /><rect x="104" y="28" width="8" height="8" rx="2" />
-        <rect x="32" y="40" width="8" height="8" rx="2" /><rect x="44" y="40" width="8" height="8" rx="2" /><rect x="56" y="40" width="8" height="8" rx="2" /><rect x="68" y="40" width="8" height="8" rx="2" /><rect x="80" y="40" width="8" height="8" rx="2" /><rect x="92" y="40" width="8" height="8" rx="2" /><rect x="104" y="40" width="8" height="8" rx="2" /><rect x="116" y="40" width="8" height="8" rx="2" />
-        <rect x="28" y="52" width="8" height="8" rx="2" /><rect x="124" y="52" width="8" height="8" rx="2" />
-        <rect x="28" y="64" width="8" height="8" rx="2" /><rect x="124" y="64" width="8" height="8" rx="2" />
-        <rect x="28" y="76" width="8" height="8" rx="2" /><rect x="68" y="76" width="8" height="8" rx="2" /><rect x="80" y="76" width="8" height="8" rx="2" /><rect x="124" y="76" width="8" height="8" rx="2" />
-        <rect x="28" y="88" width="8" height="8" rx="2" /><rect x="124" y="88" width="8" height="8" rx="2" />
-        <rect x="32" y="100" width="8" height="8" rx="2" /><rect x="44" y="100" width="8" height="8" rx="2" /><rect x="104" y="100" width="8" height="8" rx="2" /><rect x="116" y="100" width="8" height="8" rx="2" />
-        <rect x="44" y="112" width="8" height="8" rx="2" /><rect x="56" y="112" width="8" height="8" rx="2" /><rect x="68" y="112" width="8" height="8" rx="2" /><rect x="80" y="112" width="8" height="8" rx="2" /><rect x="92" y="112" width="8" height="8" rx="2" /><rect x="104" y="112" width="8" height="8" rx="2" />
-      </g>
+      <!-- Glass Capsule Chips -->
+      <g transform="translate(0, 276)" font-family="'JetBrains Mono', monospace" font-size="11.5" font-weight="700">
+        <rect x="0" y="0" width="142" height="32" rx="16" fill="#0E2524" fill-opacity="0.82" stroke="#2DD4BF" stroke-opacity="0.55" />
+        <text x="71" y="20" text-anchor="middle" fill="#99F6E4">Kotlin + Compose</text>
 
-      <!-- Bright Icy-Mint Eyes & Smile -->
-      <g fill="#E6FFFA">
-        <!-- Left Eye -->
-        <rect x="48" y="58" width="12" height="18" rx="4" />
-        <!-- Right Eye -->
-        <rect x="96" y="58" width="12" height="18" rx="4" />
-        <!-- Pixel Smile -->
-        <rect x="54" y="92" width="9" height="8" rx="2" />
-        <rect x="65" y="98" width="26" height="8" rx="2" />
-        <rect x="93" y="92" width="9" height="8" rx="2" />
+        <rect x="152" y="0" width="124" height="32" rx="16" fill="#131B35" fill-opacity="0.85" stroke="#818CF8" stroke-opacity="0.55" />
+        <text x="214" y="20" text-anchor="middle" fill="#C7D2FE">SDK 26 → 35</text>
+
+        <rect x="286" y="0" width="146" height="32" rx="16" fill="#0F261F" fill-opacity="0.82" stroke="#22C55E" stroke-opacity="0.55" />
+        <text x="359" y="20" text-anchor="middle" fill="#86EFAC">0 Idle API Burn</text>
+
+        <rect x="442" y="0" width="148" height="32" rx="16" fill="#141C34" fill-opacity="0.82" stroke="#93C5FD" stroke-opacity="0.55" />
+        <text x="516" y="20" text-anchor="middle" fill="#DBEAFE">9 Router Presets</text>
       </g>
     </g>
 
-    <!-- Original Roamies Green/Black/White Pointer Cursor + Tap Ripple -->
-    <g transform="translate(244, 212)">
-      <circle cx="0" cy="0" r="26" fill="none" stroke="#22C55E" stroke-opacity="0.45" stroke-width="2" />
-      <circle cx="0" cy="0" r="14" fill="none" stroke="#2DD4BF" stroke-opacity="0.7" stroke-width="1.5" />
-      <!-- Cursor Arrow: White Halo -> Black Outline -> #22C55E Green Core -->
-      <path d="M 0 0 L 0 28 L 7.5 21.5 L 13 32 L 17.5 29.8 L 12 19.5 L 21 18.5 Z" fill="#22C55E" stroke="#FFFFFF" stroke-width="3.2" stroke-linejoin="round" />
-      <path d="M 0 0 L 0 28 L 7.5 21.5 L 13 32 L 17.5 29.8 L 12 19.5 L 21 18.5 Z" fill="#22C55E" stroke="#000000" stroke-width="1.4" stroke-linejoin="round" />
+    <!-- RIGHT SHOWCASE: Dual Hero Companions (ChatGPT Skydive + Roamie LED) -->
+    <!-- 1. ChatGPT Skydive Puffy Cloud Badge + Minimal Frosted Pill (Top Left of Right Stage) -->
+    <g transform="translate(724, 54)">
+      <g>
+        <animateTransform attributeName="transform" type="translate" values="0,0; 0,-6; 0,0" dur="4.2s" repeatCount="indefinite" />
+        <!-- 8-Lobe Puffy Cloud Silhouette -->
+        <g transform="translate(86, 72)" filter="url(#softGlow)">
+          <circle cx="0" cy="-34" r="24" fill="url(#skydiveCloudOuter)" />
+          <circle cx="24" cy="-24" r="23" fill="url(#skydiveCloudOuter)" />
+          <circle cx="34" cy="0" r="24" fill="url(#skydiveCloudOuter)" />
+          <circle cx="24" cy="24" r="23" fill="url(#skydiveCloudOuter)" />
+          <circle cx="0" cy="34" r="24" fill="url(#skydiveCloudOuter)" />
+          <circle cx="-24" cy="24" r="23" fill="url(#skydiveCloudOuter)" />
+          <circle cx="-34" cy="0" r="24" fill="url(#skydiveCloudOuter)" />
+          <circle cx="-24" cy="-24" r="23" fill="url(#skydiveCloudOuter)" />
+          <circle cx="0" cy="0" r="38" fill="#EFF6FF" />
+          <!-- Rounded Triangle Core Mark -->
+          <path d="M -14 -14 Q -17 -20 -9 -18 L 17 -6 Q 23 -3 17 2 L -4 18 Q -10 22 -12 15 Z" fill="url(#skydiveCoreGrad)" />
+        </g>
+
+        <!-- Minimal Frosted "Listening" Pill -->
+        <g transform="translate(22, 138)">
+          <rect x="0" y="0" width="128" height="32" rx="16" fill="#0F172A" fill-opacity="0.72" stroke="#93C5FD" stroke-opacity="0.58" stroke-width="1.2" />
+          <text x="51" y="20.5" text-anchor="middle" fill="#F1F5F9" font-family="'DM Sans', 'Inter', system-ui, sans-serif" font-size="12.5" font-weight="600">Listening</text>
+          <g transform="translate(97, 8)">
+            <rect x="0" y="5" width="3" height="6" rx="1.5" fill="#93C5FD">
+              <animate attributeName="height" values="6;14;6" dur="0.9s" repeatCount="indefinite" />
+              <animate attributeName="y" values="5;1;5" dur="0.9s" repeatCount="indefinite" />
+            </rect>
+            <rect x="6" y="2" width="3" height="12" rx="1.5" fill="#818CF8">
+              <animate attributeName="height" values="12;5;12" dur="0.75s" repeatCount="indefinite" />
+              <animate attributeName="y" values="2;5.5;2" dur="0.75s" repeatCount="indefinite" />
+            </rect>
+            <rect x="12" y="4" width="3" height="8" rx="1.5" fill="#38BDF8">
+              <animate attributeName="height" values="8;14;8" dur="1.05s" repeatCount="indefinite" />
+              <animate attributeName="y" values="4;1;4" dur="1.05s" repeatCount="indefinite" />
+            </rect>
+          </g>
+        </g>
+      </g>
+      <text x="86" y="198" text-anchor="middle" fill="#BFDBFE" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700" letter-spacing="0.8">SKYDIVE MODE</text>
     </g>
+
+    <!-- 2. Roamie LED 2D Pixel-Matrix Mascot + Speech Pill + Cursor -->
+    <g transform="translate(920, 96)">
+      <!-- Comic Frosted Speech Tag -->
+      <g transform="translate(-40, -34)">
+        <rect x="0" y="0" width="194" height="44" rx="14" fill="url(#glassSurface)" stroke="#2DD4BF" stroke-opacity="0.75" stroke-width="1.5" />
+        <text x="14" y="18" fill="#2DD4BF" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" letter-spacing="0.6">ROAMIE LED</text>
+        <text x="14" y="34" fill="#F8FAFC" font-family="'DM Sans', system-ui, sans-serif" font-size="12" font-weight="600">"Hey Roamie, let's go!"</text>
+      </g>
+
+      <!-- Soft Ground Elliptical Drop Shadow -->
+      <ellipse cx="96" cy="248" rx="68" ry="13" fill="url(#buddyShadow)" />
+
+      <!-- Floating LED Sphere Mascot -->
+      <g transform="translate(12, 34)" filter="url(#softGlow)">
+        <animateTransform attributeName="transform" type="translate" values="12,34; 12,26; 12,34" dur="3.4s" repeatCount="indefinite" />
+        <circle cx="84" cy="84" r="80" fill="url(#roamieBodyGrad)" />
+        <!-- LED Dot Matrix Grid Overlay -->
+        <g fill="#064E3B" fill-opacity="0.22">
+          <rect x="26" y="26" width="11" height="11" rx="3" /><rect x="44" y="26" width="11" height="11" rx="3" /><rect x="62" y="26" width="11" height="11" rx="3" /><rect x="80" y="26" width="11" height="11" rx="3" /><rect x="98" y="26" width="11" height="11" rx="3" /><rect x="116" y="26" width="11" height="11" rx="3" />
+          <rect x="18" y="44" width="11" height="11" rx="3" /><rect x="132" y="44" width="11" height="11" rx="3" />
+          <rect x="18" y="112" width="11" height="11" rx="3" /><rect x="132" y="112" width="11" height="11" rx="3" />
+          <rect x="44" y="132" width="11" height="11" rx="3" /><rect x="62" y="132" width="11" height="11" rx="3" /><rect x="80" y="132" width="11" height="11" rx="3" /><rect x="98" y="132" width="11" height="11" rx="3" />
+        </g>
+        <!-- Crisp Specular Rim -->
+        <circle cx="84" cy="84" r="79" fill="none" stroke="#E0FFF9" stroke-opacity="0.55" stroke-width="1.6" />
+        <!-- Expressive Dark LED Eyes with Blink -->
+        <rect x="48" y="64" width="16" height="24" rx="8" fill="#042F2E">
+          <animate attributeName="height" values="24;24;4;24;24" keyTimes="0;0.88;0.92;0.96;1" dur="4.4s" repeatCount="indefinite" />
+          <animate attributeName="y" values="64;64;74;64;64" keyTimes="0;0.88;0.92;0.96;1" dur="4.4s" repeatCount="indefinite" />
+        </rect>
+        <rect x="104" y="64" width="16" height="24" rx="8" fill="#042F2E">
+          <animate attributeName="height" values="24;24;4;24;24" keyTimes="0;0.88;0.92;0.96;1" dur="4.4s" repeatCount="indefinite" />
+          <animate attributeName="y" values="64;64;74;64;64" keyTimes="0;0.88;0.92;0.96;1" dur="4.4s" repeatCount="indefinite" />
+        </rect>
+        <!-- Eye Specular Catchlights -->
+        <circle cx="53" cy="70" r="3.2" fill="#E0FFF9" />
+        <circle cx="109" cy="70" r="3.2" fill="#E0FFF9" />
+        <!-- Happy Smile -->
+        <path d="M 62 104 Q 84 122 106 104" fill="none" stroke="#042F2E" stroke-width="6.5" stroke-linecap="round" />
+      </g>
+
+      <!-- Signature Green / Black / White Cursor + Animated Ripple -->
+      <g transform="translate(188, 178)">
+        <circle cx="0" cy="0" r="12" fill="none" stroke="#22C55E" stroke-width="2">
+          <animate attributeName="r" values="8;30" dur="1.9s" repeatCount="indefinite" />
+          <animate attributeName="opacity" values="0.9;0" dur="1.9s" repeatCount="indefinite" />
+        </circle>
+        <path d="M 0 0 L 0 28 L 7.5 21.5 L 13 32 L 17.5 29.8 L 12 19.5 L 21 18.5 Z" fill="#22C55E" stroke="#FFFFFF" stroke-width="3.2" stroke-linejoin="round" />
+        <path d="M 0 0 L 0 28 L 7.5 21.5 L 13 32 L 17.5 29.8 L 12 19.5 L 21 18.5 Z" fill="#22C55E" stroke="#000000" stroke-width="1.4" stroke-linejoin="round" />
+      </g>
+    </g>
+
+    <!-- Bottom Tiny Corner Tag -->
+    <text x="1136" y="408" text-anchor="end" fill="#64748B" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600">57 KOTLIN FILES  •  MIT LICENSE</text>
   </g>
 </svg>

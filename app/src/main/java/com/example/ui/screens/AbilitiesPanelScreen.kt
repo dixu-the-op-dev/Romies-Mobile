@@ -60,6 +60,7 @@ import com.example.data.local.RoamiesPreferences
 import com.example.data.local.SkillEntity
 import com.example.ui.PermissionStatus
 import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.iosStaggeredReveal
 import org.json.JSONArray
 
 private enum class AbilitiesSubTab(val id: String, val label: String) {
@@ -184,7 +185,8 @@ fun AbilitiesPanelScreen(
           FilterChip(
             selected = activeSubTab == tab,
             onClick = { activeSubTab = tab },
-            label = { Text(tab.label) },
+            colors = roamiesChipColors(),
+            label = { Text(tab.label, fontWeight = FontWeight.SemiBold) },
             modifier = Modifier.weight(1f).testTag("abilities_subtab_${tab.id}"),
           )
         }
@@ -194,7 +196,7 @@ fun AbilitiesPanelScreen(
     when (activeSubTab) {
       AbilitiesSubTab.CONNECTIONS -> {
         item {
-          PanelCard(modifier = Modifier.testTag("abilities_connections_card")) {
+          PanelCard(modifier = Modifier.iosStaggeredReveal(0).testTag("abilities_connections_card")) {
             Text(
               text = "Connections & Autonomous Hands",
               style = MaterialTheme.typography.titleMedium,
@@ -297,7 +299,7 @@ fun AbilitiesPanelScreen(
               }
             }
 
-          PanelCard(modifier = Modifier.testTag("mcp_catalog_card")) {
+          PanelCard(modifier = Modifier.iosStaggeredReveal(1).testTag("mcp_catalog_card")) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
@@ -455,7 +457,7 @@ fun AbilitiesPanelScreen(
         }
 
         item {
-          PanelCard(modifier = Modifier.testTag("mcp_servers_card")) {
+          PanelCard(modifier = Modifier.iosStaggeredReveal(2).testTag("mcp_servers_card")) {
             Text(
               text = "MCP Servers (${mcpServers.size})",
               style = MaterialTheme.typography.titleMedium,
@@ -537,7 +539,7 @@ fun AbilitiesPanelScreen(
 
       AbilitiesSubTab.ROUTINES -> {
         item {
-          PanelCard(modifier = Modifier.testTag("routines_scheduler_card")) {
+          PanelCard(modifier = Modifier.iosStaggeredReveal(3).testTag("routines_scheduler_card")) {
             Text(
               text = "Routines & Exact Reminders (${reminders.size})",
               style = MaterialTheme.typography.titleMedium,
@@ -630,7 +632,7 @@ fun AbilitiesPanelScreen(
 
       AbilitiesSubTab.SKILLS -> {
         item {
-          PanelCard(modifier = Modifier.testTag("skills_manager_card")) {
+          PanelCard(modifier = Modifier.iosStaggeredReveal(4).testTag("skills_manager_card")) {
             Text(
               text = "Learned Skills (${skills.size})",
               style = MaterialTheme.typography.titleMedium,

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.iosStaggeredReveal
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -13,9 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -51,6 +55,7 @@ fun GeneralAboutPanelScreen(
   onChangeOpacity: (Float) -> Unit,
   onToggleLearnSkills: (Boolean) -> Unit,
   onToggleStartOnBoot: (Boolean) -> Unit,
+  onOpenSetupWizard: () -> Unit,
   onBuildExportJson: suspend () -> String,
   onClearMemory: () -> Unit,
 ) {
@@ -77,7 +82,7 @@ fun GeneralAboutPanelScreen(
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     item {
-      PanelCard(modifier = Modifier.testTag("appearance_general_card")) {
+      PanelCard(modifier = Modifier.iosStaggeredReveal(0).testTag("appearance_general_card")) {
         Text(
           text = "Appearance & Behavior",
           style = MaterialTheme.typography.titleMedium,
@@ -93,6 +98,7 @@ fun GeneralAboutPanelScreen(
             FilterChip(
               selected = preferences.themeMode == mode,
               onClick = { onSelectTheme(mode) },
+              colors = roamiesChipColors(),
               label = { Text(mode.label) },
               modifier = Modifier.testTag("theme_${mode.id}"),
             )
@@ -165,7 +171,7 @@ fun GeneralAboutPanelScreen(
     }
 
     item {
-      PanelCard(modifier = Modifier.testTag("backup_data_card")) {
+      PanelCard(modifier = Modifier.iosStaggeredReveal(1).testTag("backup_data_card")) {
         Text(
           text = "Memory Backup & Reset",
           style = MaterialTheme.typography.titleMedium,
@@ -203,7 +209,7 @@ fun GeneralAboutPanelScreen(
     }
 
     item {
-      PanelCard(modifier = Modifier.testTag("about_roamies_card")) {
+      PanelCard(modifier = Modifier.iosStaggeredReveal(2).testTag("about_roamies_card")) {
         Text(
           text = "About Roamies Mobile",
           style = MaterialTheme.typography.titleMedium,
@@ -218,6 +224,27 @@ fun GeneralAboutPanelScreen(
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        OutlinedButton(
+          onClick = onOpenSetupWizard,
+          border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+          modifier =
+            Modifier.fillMaxWidth()
+              .defaultMinSize(minHeight = 48.dp)
+              .testTag("rerun_setup_wizard_button"),
+        ) {
+          Icon(
+            Icons.Default.AutoFixHigh,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(Modifier.size(8.dp))
+          Text(
+            "Run Setup & Permissions Wizard",
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
       }
     }
   }

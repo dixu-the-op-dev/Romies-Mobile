@@ -20,6 +20,7 @@ import kotlin.math.sqrt
 class ShakeDetector(
   context: Context,
   private val onDoubleShake: () -> Unit,
+  private val onVisibleShake: () -> Unit = {},
 ) : SensorEventListener {
 
   private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -29,12 +30,14 @@ class ShakeDetector(
 
   private var isRegistered = false
   private var wakeArmed = false
+  private var buddyVisible = true
   private var mode: GyroscopicMode = GyroscopicMode.BALANCED
 
   private val gravity = FloatArray(3)
   private var hasGravitySeed = false
   private var lastPeakTime = 0L
   private var firstPeakInWindowTime = 0L
+  private var lastVisibleShakeAtMs = 0L
   private var lastTelemetryPushMs = 0L
   private var smoothedLevel = 0f
   private var latestTiltX = 0f
@@ -57,22 +60,37 @@ class ShakeDetector(
    */
   fun start() {
     wakeArmed = true
+    buddyVisible = false
     registerSensors()
   }
 
   /**
-   * Starts lightweight gyroscopic telemetry/tilt monitoring while buddy or panel is visible.
+   * Starts lightweight gyroscopic telemetry/tilt monitoring AND visible dizzy-shake detection.
    */
   fun startParallaxOnly() {
+    buddyVisible = true
+    wakeArmed = false
     if (mode == GyroscopicMode.OFF) {
-      if (!wakeArmed) stop()
+      stop()
       return
     }
     registerSensors()
   }
 
+  fun setBuddyVisible(visible: Boolean) {
+    buddyVisible = visible
+    if (visible) {
+      wakeArmed = false
+      if (mode != GyroscopicMode.OFF) registerSensors()
+    } else {
+      wakeArmed = true
+      registerSensors()
+    }
+  }
+
   fun stopWakeListening() {
     wakeArmed = false
+    buddyVisible = true
     firstPeakInWindowTime = 0L
     lastPeakTime = 0L
     if (mode == GyroscopicMode.OFF) {
@@ -125,11 +143,11 @@ class ShakeDetector(
         latestTiltY = (latestTiltY * 0.80f + (x / 3.5f).coerceIn(-1f, 1f) * 0.20f)
         pushTelemetryThrottled(now)
 
-        if (wakeArmed) {
+        if (wakeArmed || buddyVisible) {
           if (omega >= mode.singleFlickRadS && now - lastPeakTime >= SINGLE_FLICK_COOLDOWN_MS) {
-            triggerWake(now)
+            dispatchShake(now)
           } else if (omega >= mode.gyroThresholdRadS) {
-            registerPeakAndMaybeWake(now)
+            registerPeakAndMaybeShake(now)
           }
         }
       }
@@ -141,11 +159,12 @@ class ShakeDetector(
           smoothedLevel = (smoothedLevel * 0.65f + norm * 0.35f).coerceIn(0f, 1f)
           pushTelemetryThrottled(now)
         }
-        if (wakeArmed) {
-          if (mag >= mode.accelThresholdMps2 * 1.95f && now - lastPeakTime >= SINGLE_FLICK_COOLDOWN_MS) {
-            triggerWake(now)
-          } else if (mag >= mode.accelThresholdMps2) {
-            registerPeakAndMaybeWake(now)
+        if (wakeArmed || buddyVisible) {
+          val threshold = if (buddyVisible) mode.accelThresholdMps2 * 1.25f else mode.accelThresholdMps2
+          if (mag >= threshold * 1.95f && now - lastPeakTime >= SINGLE_FLICK_COOLDOWN_MS) {
+            dispatchShake(now)
+          } else if (mag >= threshold) {
+            registerPeakAndMaybeShake(now)
           }
         }
       }
@@ -180,11 +199,12 @@ class ShakeDetector(
           pushTelemetryThrottled(now)
         }
 
-        if (wakeArmed && linearAccel == null) {
-          if (deltaMag >= mode.accelThresholdMps2 * 1.95f && now - lastPeakTime >= SINGLE_FLICK_COOLDOWN_MS) {
-            triggerWake(now)
-          } else if (deltaMag >= mode.accelThresholdMps2) {
-            registerPeakAndMaybeWake(now)
+        if ((wakeArmed || buddyVisible) && linearAccel == null) {
+          val threshold = if (buddyVisible) mode.accelThresholdMps2 * 1.25f else mode.accelThresholdMps2
+          if (deltaMag >= threshold * 1.95f && now - lastPeakTime >= SINGLE_FLICK_COOLDOWN_MS) {
+            dispatchShake(now)
+          } else if (deltaMag >= threshold) {
+            registerPeakAndMaybeShake(now)
           }
         } else if (abs(smoothedLevel) > 0.01f && now - lastTelemetryPushMs > 60L) {
           // Decay level gently when stationary
@@ -202,21 +222,27 @@ class ShakeDetector(
     }
   }
 
-  private fun registerPeakAndMaybeWake(now: Long) {
+  private fun registerPeakAndMaybeShake(now: Long) {
     if (now - lastPeakTime < PEAK_DEBOUNCE_MS) return
     lastPeakTime = now
     if (firstPeakInWindowTime == 0L || now - firstPeakInWindowTime > DOUBLE_SHAKE_WINDOW_MS) {
       firstPeakInWindowTime = now
     } else {
-      triggerWake(now)
+      dispatchShake(now)
     }
   }
 
-  private fun triggerWake(now: Long) {
+  private fun dispatchShake(now: Long) {
     firstPeakInWindowTime = 0L
     lastPeakTime = now
-    wakeArmed = false
-    onDoubleShake()
+    if (wakeArmed && !buddyVisible) {
+      wakeArmed = false
+      buddyVisible = true
+      onDoubleShake()
+    } else if (buddyVisible && now - lastVisibleShakeAtMs >= VISIBLE_SHAKE_COOLDOWN_MS) {
+      lastVisibleShakeAtMs = now
+      onVisibleShake()
+    }
   }
 
   override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -225,5 +251,6 @@ class ShakeDetector(
     private const val PEAK_DEBOUNCE_MS = 140L
     private const val SINGLE_FLICK_COOLDOWN_MS = 350L
     private const val DOUBLE_SHAKE_WINDOW_MS = 1650L
+    private const val VISIBLE_SHAKE_COOLDOWN_MS = 2600L
   }
 }

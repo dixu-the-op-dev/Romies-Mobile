@@ -1,28 +1,47 @@
 package com.example
 
 import com.example.ai.AppUiCommonSense
+import com.example.ai.FrameDiffHelper
 import com.example.ai.GeminiApiClient
 import com.example.ai.GeneratedImageResult
 import com.example.ai.LlmApiClient
+import com.example.ai.LocalFastPathRouter
 import com.example.ai.McpAndWebEngine
 import com.example.ai.McpCatalog
 import com.example.ai.McpEcosystem
 import com.example.ai.OfflineGemmaVariant
+import com.example.ai.WebSnapshotCapturer
 import com.example.data.FlingParticle
 import com.example.data.RuntimeOverlayBus
 import com.example.data.local.RoamiesPreferences
+import com.example.data.model.ActionSpeedMode
 import com.example.data.model.BuddySize
 import com.example.data.model.CompanionCharacter
 import com.example.data.model.CursorMode
+import com.example.data.model.CursorVisualStyle
+import com.example.data.model.uiTheme
+import com.example.data.model.RouterEndpointEntry
+import com.example.data.model.RouterPreset
 import com.example.data.model.ExplainCardContent
 import com.example.data.model.GeminiTtsVoice
 import com.example.data.model.GyroscopicMode
 import com.example.data.model.LlmProvider
+import com.example.data.model.OverlayRuntimeState
+import com.example.data.model.RoamieMood
 import com.example.data.model.SpeechInputMode
 import com.example.data.model.StructuredBuddyResponse
 import com.example.data.model.ToolUseAnimation
 import com.example.data.model.VoiceOutputMode
 import com.example.service.AccessibilityHealth
+import com.example.service.PixelMenuOption
+import com.example.service.RoamiesAccessibilityService
+import com.example.service.RoamiesOverlayService
+import com.example.ui.components.Solid3DModelType
+import com.example.ui.components.isSupported3dModel
+import com.example.ui.components.resolveEffectiveRoamieMood
+import com.example.ui.components.resolveSolid3DModelType
+import com.example.ui.theme.IosMotionCatalog
+import com.example.ui.theme.MotionCategory
 import com.example.voice.WakeWordMatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,11 +53,16 @@ import org.junit.Test
 class ExampleUnitTest {
   @Test
   fun companionModels_resolveDefaultsAndValues() {
-    assertEquals(8, CompanionCharacter.entries.size)
+    assertEquals(9, CompanionCharacter.entries.size)
     assertEquals(CompanionCharacter.ROAMIE_LED, CompanionCharacter.fromId("unknown"))
+    assertEquals(CompanionCharacter.SKYDIVE, CompanionCharacter.fromId("skydive"))
+    assertEquals(CursorVisualStyle.CLASSIC_ARROW, CompanionCharacter.ROAMIE_LED.uiTheme.cursorStyle)
+    assertEquals(CursorVisualStyle.SKYDIVE_ROUNDED_TRIANGLE, CompanionCharacter.SKYDIVE.uiTheme.cursorStyle)
+    assertEquals("Ask Skydive...", CompanionCharacter.SKYDIVE.uiTheme.askPlaceholder)
+    assertEquals("Zephyr", CompanionCharacter.SKYDIVE.defaultGeminiVoiceId)
     assertEquals("Charon", CompanionCharacter.JARVIS.defaultGeminiVoiceId)
     assertEquals(GeminiTtsVoice.CHARON, GeminiTtsVoice.fromName(null))
-    assertEquals(VoiceOutputMode.GEMINI_VOICE, VoiceOutputMode.fromId(null))
+    assertEquals(VoiceOutputMode.ANDROID_TTS, VoiceOutputMode.fromId(null))
     assertEquals(SpeechInputMode.ANDROID_FLOW, SpeechInputMode.fromId(null))
     assertEquals(SpeechInputMode.GROQ_WHISPER, SpeechInputMode.fromId("groq_whisper"))
     assertTrue(VoiceOutputMode.ANDROID_TTS.costLabel.contains("Free"))
@@ -61,6 +85,7 @@ class ExampleUnitTest {
     assertEquals(GyroscopicMode.BALANCED, RoamiesPreferences().gyroscopicMode)
     assertTrue(RoamiesPreferences().wakeWordEnabled)
     assertFalse(RoamiesPreferences().buddyTouchThrough)
+    assertFalse(RoamiesPreferences().onboardingCompleted)
   }
 
   @Test
@@ -77,6 +102,7 @@ class ExampleUnitTest {
       )
     assertTrue(ytContext.contains("LANDSCAPE / HORIZONTAL"))
     assertTrue(ytContext.contains("YouTube UI Rules"))
+    assertTrue(ytContext.contains("ANTI-DESCRIPTION SAFEGUARD"))
     assertTrue(ytContext.contains("NEVER batch Fullscreen + Play in the same step"))
 
     val chatGptContext =
@@ -101,6 +127,11 @@ class ExampleUnitTest {
     assertNotNull(romy)
     assertEquals(CompanionCharacter.ROAMIE_LED, romy?.characterMatch)
     assertEquals("open youtube", romy?.trailingCommand)
+
+    val skydive = WakeWordMatcher.match("Hey Skydive")
+    assertNotNull(skydive)
+    assertEquals(CompanionCharacter.SKYDIVE, skydive?.characterMatch)
+    assertEquals(CompanionCharacter.SKYDIVE, WakeWordMatcher.match("hey chatgpt skydive open maps")?.characterMatch)
 
     val jarvis = WakeWordMatcher.match("Hey Jarvis, what is on my screen")
     assertNotNull(jarvis)
@@ -231,5 +262,333 @@ class ExampleUnitTest {
     assertFalse(AccessibilityHealth(enabledInSettings = false, connected = false).isMalfunctioning)
     assertFalse(AccessibilityHealth(enabledInSettings = true, connected = true).isMalfunctioning)
     assertTrue(AccessibilityHealth(enabledInSettings = true, connected = false).isMalfunctioning)
+
+    RuntimeOverlayBus.reportActivityFocus(180, 740, "Search")
+    assertEquals(180, RuntimeOverlayBus.gazeTarget.value.xNorm)
+    assertEquals(740, RuntimeOverlayBus.gazeTarget.value.yNorm)
+    assertEquals("Search", RuntimeOverlayBus.gazeTarget.value.activityLabel)
+    assertTrue(RuntimeOverlayBus.gazeTarget.value.updatedAtMs > 0L)
+
+    RuntimeOverlayBus.updateBuddyPosition(
+      winX = 800,
+      winY = 900,
+      buddySizePx = 200,
+      screenWidth = 1000,
+      screenHeight = 2000,
+    )
+    assertEquals(900, RuntimeOverlayBus.buddyPosition.value.xNorm)
+    assertEquals(500, RuntimeOverlayBus.buddyPosition.value.yNorm)
+
+    val fullscreenScore =
+      RoamiesAccessibilityService.scoreNodeMatch(
+        query = "fullscreen",
+        nodeText = "Enter fullscreen",
+        nodeViewId = "fullscreen_button",
+        isClickable = true,
+        widthRatio = 0.08f,
+        heightRatio = 0.05f,
+      )
+    val descriptionScore =
+      RoamiesAccessibilityService.scoreNodeMatch(
+        query = "Enter fullscreen",
+        nodeText = "Expand description ...more",
+        nodeViewId = "expand_description_button",
+        isClickable = true,
+        widthRatio = 0.40f,
+        heightRatio = 0.06f,
+      )
+    assertTrue(fullscreenScore > 100)
+    assertTrue(descriptionScore < 0)
+    assertTrue(RoamiesAccessibilityService.isPlayerControlQuery("Enter fullscreen"))
+    assertFalse(
+      RoamiesAccessibilityService.isSafePortraitPlayerControlFallback(
+        query = "Enter fullscreen",
+        normY = 355,
+        screenWidth = 1080,
+        screenHeight = 2400,
+      )
+    )
+    assertTrue(
+      RoamiesAccessibilityService.isSafePortraitPlayerControlFallback(
+        query = "Enter fullscreen",
+        normY = 315,
+        screenWidth = 1080,
+        screenHeight = 2400,
+      )
+    )
+  }
+
+  @Test
+  fun roamieMood_dynamicErrorBar_solid3d_and_visionTargetingRulesWork() {
+    // 1. All 12 expressive moods and state resolution
+    assertEquals(12, RoamieMood.entries.size)
+    assertEquals(
+      RoamieMood.DIZZY_FLING,
+      resolveEffectiveRoamieMood(
+        explicitMood = null,
+        runtimeState = OverlayRuntimeState.ACTIVE,
+        toolAnimation = ToolUseAnimation.NONE,
+        isSnoozeTargeted = false,
+        isDizzy = true,
+        audioAmplitude = 0.5f,
+        isGazeTrackingActive = true,
+      ),
+    )
+    assertEquals(
+      RoamieMood.SLEEPY_SNOOZE,
+      resolveEffectiveRoamieMood(
+        explicitMood = null,
+        runtimeState = OverlayRuntimeState.SNOOZED,
+        toolAnimation = ToolUseAnimation.NONE,
+        isSnoozeTargeted = false,
+        isDizzy = false,
+        audioAmplitude = 0f,
+        isGazeTrackingActive = false,
+      ),
+    )
+    assertEquals(
+      RoamieMood.WINK_SUCCESS,
+      resolveEffectiveRoamieMood(
+        explicitMood = RoamieMood.WINK_SUCCESS,
+        runtimeState = OverlayRuntimeState.THINKING,
+        toolAnimation = ToolUseAnimation.SCREEN_VISION,
+        isSnoozeTargeted = false,
+        isDizzy = false,
+        audioAmplitude = 0f,
+        isGazeTrackingActive = false,
+      ),
+    )
+
+    // 2. Top Dynamic Error Bar strict 2-word classification + OOPS_ERROR trigger
+    assertEquals("Image Failed", RuntimeOverlayBus.classifyShortErrorTitle("Gemini image generation returned text instead of image bytes"))
+    assertEquals("Key Invalid", RuntimeOverlayBus.classifyShortErrorTitle("HTTP 403 Invalid API key"))
+    assertEquals("Quota Hit", RuntimeOverlayBus.classifyShortErrorTitle("HTTP 429 Quota exceeded"))
+    assertEquals("Net Offline", RuntimeOverlayBus.classifyShortErrorTitle("Unable to resolve host generativelanguage.googleapis.com"))
+    assertEquals("No Screen", RuntimeOverlayBus.classifyShortErrorTitle("MediaProjection screen permission denied"))
+    assertEquals("Tap Failed", RuntimeOverlayBus.classifyShortErrorTitle("Accessibility tap blocked"))
+
+    RuntimeOverlayBus.reportDynamicError(
+      shortTitle = "API Error Too Long Extra Words",
+      details = "HTTP 500 Internal Server Error",
+      retryPrompt = "Open YouTube",
+      includeScreenOnRetry = true,
+    )
+    val err = RuntimeOverlayBus.dynamicError.value
+    assertNotNull(err)
+    assertEquals("API Error", err?.shortTitle)
+    assertEquals("Open YouTube", err?.retryPrompt)
+    assertTrue(err?.includeScreenOnRetry == true)
+    assertEquals(RoamieMood.OOPS_ERROR, RuntimeOverlayBus.moodOverride.value?.mood)
+    RuntimeOverlayBus.clearDynamicError()
+    RuntimeOverlayBus.clearMoodOverride()
+    assertNull(RuntimeOverlayBus.dynamicError.value)
+
+    // 3. Solid 3D Engine model resolution (never allows null/empty/unknown)
+    assertEquals(8, Solid3DModelType.entries.size)
+    assertEquals(Solid3DModelType.SPHERE_GLOBE, resolveSolid3DModelType("sphere_globe"))
+    assertEquals(Solid3DModelType.SPHERE_GLOBE, resolveSolid3DModelType("black_hole"))
+    assertEquals(Solid3DModelType.CUBE_BOX, resolveSolid3DModelType("cube_box"))
+    assertEquals(Solid3DModelType.PYRAMID_PRISM, resolveSolid3DModelType("pyramid_prism"))
+    assertEquals(Solid3DModelType.ATOM_ORBITAL, resolveSolid3DModelType("atom_orbital"))
+    assertEquals(Solid3DModelType.DNA_HELIX, resolveSolid3DModelType("dna_helix"))
+    assertEquals(Solid3DModelType.SOLAR_SYSTEM, resolveSolid3DModelType("solar_system"))
+    assertEquals(Solid3DModelType.ROCKET_CONE, resolveSolid3DModelType("rocket_cone"))
+    assertEquals(Solid3DModelType.BAR_3D, resolveSolid3DModelType("bar_3d"))
+    assertNull(resolveSolid3DModelType(null))
+    assertNull(resolveSolid3DModelType(""))
+    assertNull(resolveSolid3DModelType("null"))
+    assertNull(resolveSolid3DModelType("none"))
+    assertNull(resolveSolid3DModelType("undefined"))
+    assertFalse(isSupported3dModel("null"))
+    assertTrue(isSupported3dModel("atom_orbital"))
+
+    // 4. WebSnapshotCapturer URL & domain extraction
+    val sampleSearch = "Top Result: Mars Facts\nURL: https://science.nasa.gov/mars/overview\nAnother: https://example.com"
+    assertEquals("https://science.nasa.gov/mars/overview", WebSnapshotCapturer.extractFirstWebUrl(sampleSearch))
+    assertEquals("science.nasa.gov", WebSnapshotCapturer.extractDomain("https://www.science.nasa.gov/mars/"))
+
+    // 5. Accessibility normalized bounds formatting & cutout inset mapping
+    val nodeLine =
+      RoamiesAccessibilityService.formatNodeLine(
+        label = "Long Video Title - Channel Name",
+        className = "ViewGroup",
+        clickable = true,
+        editable = false,
+        focused = false,
+        scrollable = false,
+        leftPx = 0,
+        topPx = 1200,
+        rightPx = 1080,
+        bottomPx = 1800,
+        screenW = 1080,
+        screenH = 2400,
+      )
+    assertTrue(nodeLine.contains("bounds=[0,500,1000,750]"))
+    assertTrue(nodeLine.contains("@ [500, 625]"))
+    val mapped =
+      RoamiesAccessibilityService.mapNormalizedToScreenPx(
+        normX = 2,
+        normY = 500,
+        screenWidth = 1080,
+        screenHeight = 2400,
+        leftInsetPx = 80,
+        rightInsetPx = 40,
+      )
+    assertEquals(81f, mapped.first, 0.01f)
+    assertEquals(1200f, mapped.second, 0.01f)
+
+    // 6. YouTube Shorts vs Long Video prompt disambiguation rules
+    val ytPortrait =
+      "Screen Orientation: PORTRAIT (1080x2400)\nActive App Package: com.google.android.youtube\n- \"Shorts\" (TextView) bounds=[20,300,200,360] @ [110, 330]"
+    val disambigContext =
+      AppUiCommonSense.buildCommonSenseContext(
+        accessibilitySummary = ytPortrait,
+        userGoal = "long video chala do",
+        screenWidth = 1080,
+        screenHeight = 2400,
+      )
+    assertTrue(disambigContext.contains("SHORTS vs LONG VIDEO DISAMBIGUATION"))
+    assertTrue(disambigContext.contains("16:9"))
+
+    // 7. 3s-hold Transparent Pixel Radial Menu & Video Vision Action Constants
+    assertEquals(4, PixelMenuOption.entries.size)
+    assertEquals(
+      listOf("Chat", "Mic", "Video", "Screen Share"),
+      PixelMenuOption.entries.map { it.label },
+    )
+    assertEquals(4, PixelMenuOption.entries.map { it.testTag }.distinct().size)
+    assertEquals(
+      4,
+      PixelMenuOption.entries.map { Pair(it.dxSign, it.dySign) }.distinct().size,
+    )
+    assertEquals("com.example.action.ASK_IMAGE_FILE", RoamiesOverlayService.ACTION_ASK_IMAGE_FILE)
+    assertEquals("extra_image_file_path", RoamiesOverlayService.EXTRA_IMAGE_FILE_PATH)
+  }
+
+  @Test
+  fun skydiveCreditSaver_localRouter_frameDiff_and_freeRouterPoolWork() {
+    // 1. Layer 1 Local Fast Path Router (0-credit unambiguous intents)
+    assertEquals("YouTube", LocalFastPathRouter.match("open yt")?.deviceActions?.first()?.value)
+    assertEquals("back", LocalFastPathRouter.match("go back")?.deviceActions?.first()?.actionType)
+    assertEquals("home", LocalFastPathRouter.match("home screen")?.deviceActions?.first()?.actionType)
+    assertEquals("down", LocalFastPathRouter.match("scroll down")?.deviceActions?.first()?.value)
+    assertEquals("up", LocalFastPathRouter.match("volume up")?.deviceActions?.first()?.value)
+    assertEquals("play_pause", LocalFastPathRouter.match("pause music")?.deviceActions?.first()?.value)
+    assertEquals("take_screenshot", LocalFastPathRouter.match("take a screenshot")?.deviceActions?.first()?.actionType)
+    assertEquals("300", LocalFastPathRouter.match("set timer for 5 minutes")?.deviceActions?.first()?.value)
+    assertEquals("Stopped.", LocalFastPathRouter.match("ruko")?.spokenSummary)
+    // Compound multi-step prompts MUST bypass local fast path for cloud planner
+    assertNull(LocalFastPathRouter.match("open chatgpt and create an image for minecraft"))
+    assertNull(LocalFastPathRouter.match("open YouTube then play a long video"))
+    assertTrue(LocalFastPathRouter.requiresVisionPixels("explain this chart on my screen"))
+    assertTrue(LocalFastPathRouter.requiresVisionPixels("long video chala do"))
+    assertFalse(LocalFastPathRouter.requiresVisionPixels("set timer 2 minutes"))
+
+    // 2. Layer 2 FrameDiffHelper signature comparisons
+    val frameA = IntArray(256) { 100 }
+    val frameSame = IntArray(256) { 101 }
+    val frameChanged = IntArray(256) { 180 }
+    assertFalse(FrameDiffHelper.hasMeaningfulChange(frameA, frameSame, threshold = 0.025f))
+    assertTrue(FrameDiffHelper.hasMeaningfulChange(frameA, frameChanged, threshold = 0.025f))
+    assertEquals(1f, FrameDiffHelper.diffRatio(null, frameA), 0.001f)
+
+    // 3. Layer 3 Tiered Model Routing & Grok Credit Saver
+    assertEquals(
+      "grok-3-mini",
+      LlmApiClient.resolveTieredModel(
+        provider = LlmProvider.GROK_XAI,
+        configuredModel = "grok-2-vision-1212",
+        hasImage = false,
+        creditSaverEnabled = true,
+        grokCreditSaverEnabled = true,
+      ),
+    )
+    assertEquals(
+      "grok-2-vision-1212",
+      LlmApiClient.resolveTieredModel(
+        provider = LlmProvider.GROK_XAI,
+        configuredModel = "grok-3-mini",
+        hasImage = true,
+        creditSaverEnabled = true,
+        grokCreditSaverEnabled = true,
+      ),
+    )
+    assertEquals(
+      "gemini-2.5-flash-lite",
+      LlmApiClient.resolveTieredModel(
+        provider = LlmProvider.GEMINI,
+        configuredModel = "gemini-2.5-flash",
+        hasImage = false,
+        creditSaverEnabled = true,
+        grokCreditSaverEnabled = false,
+      ),
+    )
+    assertEquals(
+      "llama-3.1-8b-instant",
+      LlmApiClient.resolveTieredModel(
+        provider = LlmProvider.GROQ,
+        configuredModel = "meta-llama/llama-4-scout-17b-16e-instruct",
+        hasImage = false,
+        creditSaverEnabled = true,
+        grokCreditSaverEnabled = false,
+      ),
+    )
+    assertEquals(
+      "meta-llama/llama-4-scout-17b-16e-instruct",
+      LlmApiClient.resolveTieredModel(
+        provider = LlmProvider.GROQ,
+        configuredModel = "llama-3.1-8b-instant",
+        hasImage = true,
+        creditSaverEnabled = true,
+        grokCreditSaverEnabled = false,
+      ),
+    )
+
+    // 4. Unlimited Router Pool cooldown & multi-key round-robin rotation
+    val now = 1_000_000L
+    val router =
+      RouterEndpointEntry(
+        id = "r1",
+        name = "OpenRouter Free",
+        baseUrl = RouterPreset.OPENROUTER_FREE.baseUrl,
+        apiKeys = listOf("key_a", "key_b", "key_c"),
+        defaultModel = "openrouter/free",
+        cooldownUntilMs = now + 30_000L,
+      )
+    assertFalse(router.isAvailable(now))
+    assertTrue(router.isAvailable(now + 31_000L))
+    assertEquals("key_a", router.nextActiveKey(0))
+    assertEquals("key_b", router.nextActiveKey(1))
+    assertEquals("key_c", router.nextActiveKey(2))
+    assertEquals("key_a", router.nextActiveKey(3))
+
+    // 5. Streaming partial spokenSummary extraction
+    val partialJson = """{"mode":"answer","spokenSummary":"Opening YouTube right now"""
+    assertEquals("Opening YouTube right now", LlmApiClient.extractPartialSpokenPreview(partialJson))
+
+    // 6. ActionSpeedMode presets & SPEED_DASH mood
+    assertEquals(3, ActionSpeedMode.entries.size)
+    assertEquals(ActionSpeedMode.BALANCED, ActionSpeedMode.fromId("unknown"))
+    assertTrue(ActionSpeedMode.FAST.stepDelayMs < ActionSpeedMode.BALANCED.stepDelayMs)
+    assertTrue(ActionSpeedMode.BALANCED.stepDelayMs < ActionSpeedMode.DELIBERATE.stepDelayMs)
+    assertTrue(RoamieMood.entries.contains(RoamieMood.SPEED_DASH))
+    assertEquals(9, RouterPreset.entries.size)
+  }
+
+  @Test
+  fun iosMotionCatalog_hasOver100DistinctPresets_andPhoneticWakeWordVariantsWork() {
+    assertTrue("Expected >= 100 motion presets, got ${IosMotionCatalog.count}", IosMotionCatalog.count >= 100)
+    assertEquals(IosMotionCatalog.count, IosMotionCatalog.all.map { it.id }.distinct().size)
+    assertEquals(MotionCategory.entries.size, IosMotionCatalog.all.map { it.category }.distinct().size)
+
+    // New phonetic STT misfires that Android speech recognizers commonly emit
+    assertEquals(CompanionCharacter.ROAMIE_LED, WakeWordMatcher.match("a roamie")?.characterMatch)
+    assertEquals(CompanionCharacter.ROAMIE_LED, WakeWordMatcher.match("ay rommy open camera")?.characterMatch)
+    assertEquals("open camera", WakeWordMatcher.match("ay rommy open camera")?.trailingCommand)
+    assertEquals(CompanionCharacter.ROAMIE_LED, WakeWordMatcher.match("hey rami")?.characterMatch)
+    assertEquals(CompanionCharacter.ROAMIE_LED, WakeWordMatcher.match("hey roomy")?.characterMatch)
+    assertEquals(CompanionCharacter.SKYDIVE, WakeWordMatcher.match("hey skydrive")?.characterMatch)
+    assertEquals(CompanionCharacter.SKYDIVE, WakeWordMatcher.match("ok sky open notes")?.characterMatch)
+    assertEquals(CompanionCharacter.JARVIS, WakeWordMatcher.match("hay jerviz")?.characterMatch)
   }
 }

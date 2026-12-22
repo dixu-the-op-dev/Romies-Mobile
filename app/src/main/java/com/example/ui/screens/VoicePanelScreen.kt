@@ -3,7 +3,10 @@ package com.example.ui.screens
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,9 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Visibility
@@ -43,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -54,7 +60,14 @@ import com.example.data.model.GeminiTtsVoice
 import com.example.data.model.SpeechInputMode
 import com.example.data.model.VoiceOutputMode
 import com.example.ui.ConnectionTestState
+import com.example.ui.components.IosAudioWaveBars
+import com.example.ui.components.IosGlassPill
 import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.iosAccordionEnter
+import com.example.ui.theme.iosAccordionExit
+import com.example.ui.theme.iosBouncePress
+import com.example.ui.theme.iosStaggeredReveal
+import com.example.ui.theme.iosStatusContentTransform
 import com.example.voice.WakeWordMatcher
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -63,12 +76,16 @@ fun VoicePanelScreen(
   preferences: RoamiesPreferences,
   apiKeys: ApiKeyState,
   wakeWordActive: Boolean,
+  wakeStatusText: String = "Paused",
+  wakeLastHeard: String = "",
+  wakeRmsLevel: Float = 0f,
   micGranted: Boolean,
   geminiSpeechTestState: ConnectionTestState,
   geminiImageTestState: ConnectionTestState,
   onSelectVoiceMode: (VoiceOutputMode) -> Unit,
   onSelectSpeechInputMode: (SpeechInputMode) -> Unit,
   onToggleWakeWord: (Boolean) -> Unit,
+  onTestWakeWord: () -> Unit = {},
   onSelectGeminiVoice: (GeminiTtsVoice) -> Unit,
   onSaveGeminiKey: (String) -> Unit,
   onTestGeminiSpeech: (String) -> Unit,
@@ -106,7 +123,7 @@ fun VoicePanelScreen(
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     item {
-      PanelCard(modifier = Modifier.testTag("voice_engine_card")) {
+      PanelCard(modifier = Modifier.iosStaggeredReveal(0).testTag("voice_engine_card")) {
         Text(
           text = "Speech Engine",
           style = MaterialTheme.typography.titleMedium,
@@ -120,7 +137,7 @@ fun VoicePanelScreen(
 
         VoiceOutputMode.entries.forEach { mode ->
           Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().iosBouncePress(pressedScale = 0.98f),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             RadioButton(
@@ -150,7 +167,7 @@ fun VoicePanelScreen(
           }
         }
 
-        Button(
+        TactileComicButton(
           onClick = onTestVoiceOutput,
           modifier = Modifier.fillMaxWidth().testTag("test_voice_output_button"),
         ) {
@@ -162,7 +179,7 @@ fun VoicePanelScreen(
     }
 
     item {
-      PanelCard(modifier = Modifier.testTag("speech_input_mode_card")) {
+      PanelCard(modifier = Modifier.iosStaggeredReveal(1).testTag("speech_input_mode_card")) {
         Text(
           text = "Speech Input (Whisper Flow)",
           style = MaterialTheme.typography.titleMedium,
@@ -176,7 +193,7 @@ fun VoicePanelScreen(
 
         SpeechInputMode.entries.forEach { mode ->
           Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().iosBouncePress(pressedScale = 0.98f),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             RadioButton(
@@ -198,7 +215,10 @@ fun VoicePanelScreen(
     }
 
     item {
-      PanelCard(modifier = Modifier.testTag("wake_word_card")) {
+      PanelCard(
+        modifier = Modifier.iosStaggeredReveal(2).testTag("wake_word_card"),
+        shimmerEnabled = wakeWordActive,
+      ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -206,13 +226,13 @@ fun VoicePanelScreen(
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f),
           ) {
             Icon(
               imageVector = Icons.Default.RecordVoiceOver,
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.primary,
+              tint = if (wakeWordActive) SuccessGreen else MaterialTheme.colorScheme.primary,
             )
             Column {
               Text(
@@ -220,19 +240,25 @@ fun VoicePanelScreen(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
               )
-              Text(
-                text =
+              AnimatedContent(
+                targetState =
                   when {
                     !preferences.wakeWordEnabled -> "Paused"
                     !micGranted -> "Microphone permission needed"
-                    wakeWordActive -> "Listening hands-free (even while snoozed)"
-                    else -> "Armed automatically when Buddy is summoned"
+                    wakeWordActive -> wakeStatusText
+                    else -> "Tap Test or Summon Buddy to listen"
                   },
-                style = MaterialTheme.typography.bodySmall,
-                color =
-                  if (wakeWordActive && preferences.wakeWordEnabled) SuccessGreen
-                  else MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+                transitionSpec = { iosStatusContentTransform() },
+                label = "wake_status_anim",
+              ) { status ->
+                Text(
+                  text = status,
+                  style = MaterialTheme.typography.bodySmall,
+                  color =
+                    if (wakeWordActive && preferences.wakeWordEnabled) SuccessGreen
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
             }
           }
           Switch(
@@ -248,8 +274,71 @@ fun VoicePanelScreen(
           )
         }
 
+        // Live audio wave + Test Wake button row
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            IosAudioWaveBars(
+              active = wakeWordActive && preferences.wakeWordEnabled,
+              level = wakeRmsLevel,
+              accentColor = if (wakeWordActive) SuccessGreen else MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = if (wakeWordActive) "Mic live" else "Standby",
+              style = MaterialTheme.typography.labelMedium,
+              color = if (wakeWordActive) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+
+          OutlinedButton(
+            onClick = {
+              if (!micGranted) {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+              } else {
+                onTestWakeWord()
+              }
+            },
+            shape = CircleShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+            modifier = Modifier.iosBouncePress(pressedScale = 0.93f).testTag("test_wake_word_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Default.Hearing,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.size(6.dp))
+            Text(
+              text = if (wakeWordActive) "Restart Listener" else "Listen & Test",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+        }
+
+        AnimatedVisibility(
+          visible = wakeLastHeard.isNotBlank(),
+          enter = iosAccordionEnter(),
+          exit = iosAccordionExit(),
+        ) {
+          Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))) {
+            IosGlassPill(
+              text = "Last heard: \"$wakeLastHeard\"",
+              accentColor = MaterialTheme.colorScheme.primary,
+              dotVisible = true,
+            )
+          }
+        }
+
         Text(
-          text = "Say any companion or AI model name in the app to wake Roamies from Snooze or trigger voice commands hands-free:",
+          text = "Offline-first with automatic Android STT fallback (zero API credit burn). Say any companion or AI name:",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -265,12 +354,13 @@ fun VoicePanelScreen(
               shape = RoundedCornerShape(999.dp),
               color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
               border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+              modifier = Modifier.iosBouncePress(pressedScale = 0.93f),
             ) {
               Text(
                 text = phrase,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
               )
             }
           }
@@ -316,6 +406,7 @@ fun VoicePanelScreen(
             FilterChip(
               selected = preferences.geminiTtsVoice == voice,
               onClick = { onSelectGeminiVoice(voice) },
+              colors = roamiesChipColors(),
               label = { Text(voice.displayLabel) },
               modifier = Modifier.testTag("gemini_voice_${voice.voiceName.lowercase()}"),
             )

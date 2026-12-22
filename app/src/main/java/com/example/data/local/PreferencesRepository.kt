@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.ActionSpeedMode
 import com.example.data.model.BuddySize
 import com.example.data.model.CompanionCharacter
 import com.example.data.model.GeminiTtsVoice
@@ -29,13 +31,22 @@ data class RoamiesPreferences(
   val llmProvider: LlmProvider = LlmProvider.GROQ,
   val modelId: String = LlmProvider.GROQ.defaultModel,
   val customBaseUrl: String = LlmProvider.CUSTOM.defaultBaseUrl,
-  val voiceOutputMode: VoiceOutputMode = VoiceOutputMode.GEMINI_VOICE,
+  val voiceOutputMode: VoiceOutputMode = VoiceOutputMode.ANDROID_TTS,
   val speechInputMode: SpeechInputMode = SpeechInputMode.ANDROID_FLOW,
   val geminiTtsVoice: GeminiTtsVoice = GeminiTtsVoice.CHARON,
   val overlayOpacity: Float = 0.96f,
   val ledGlowIntensity: Float = 0.72f,
   val cursorSpeed: Float = 1.0f,
   val gyroscopicMode: GyroscopicMode = GyroscopicMode.BALANCED,
+  val actionSpeedMode: ActionSpeedMode = ActionSpeedMode.BALANCED,
+  val creditSaverEnabled: Boolean = true,
+  val grokCreditSaverEnabled: Boolean = true,
+  val uiTreeFirstEnabled: Boolean = true,
+  val frameDiffEnabled: Boolean = true,
+  val maxAgentSteps: Int = 6,
+  val geminiLiveModeEnabled: Boolean = false,
+  val lowRamModeEnabled: Boolean = false,
+  val topNotchPinned: Boolean = true,
   val wakeWordEnabled: Boolean = true,
   val screenVisionEnabled: Boolean = true,
   val remindersMemoryEnabled: Boolean = true,
@@ -45,6 +56,7 @@ data class RoamiesPreferences(
   val learnSkillsEnabled: Boolean = true,
   val startOnBoot: Boolean = false,
   val buddyTouchThrough: Boolean = false,
+  val onboardingCompleted: Boolean = false,
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -62,6 +74,15 @@ class PreferencesRepository(private val context: Context) {
     val LED_GLOW_INTENSITY = floatPreferencesKey("led_glow_intensity")
     val CURSOR_SPEED = floatPreferencesKey("cursor_speed")
     val GYROSCOPIC_MODE_ID = stringPreferencesKey("gyroscopic_mode_id")
+    val ACTION_SPEED_MODE_ID = stringPreferencesKey("action_speed_mode_id")
+    val CREDIT_SAVER_ENABLED = booleanPreferencesKey("credit_saver_enabled")
+    val GROK_CREDIT_SAVER_ENABLED = booleanPreferencesKey("grok_credit_saver_enabled")
+    val UI_TREE_FIRST_ENABLED = booleanPreferencesKey("ui_tree_first_enabled")
+    val FRAME_DIFF_ENABLED = booleanPreferencesKey("frame_diff_enabled")
+    val MAX_AGENT_STEPS = intPreferencesKey("max_agent_steps")
+    val GEMINI_LIVE_MODE_ENABLED = booleanPreferencesKey("gemini_live_mode_enabled")
+    val LOW_RAM_MODE_ENABLED = booleanPreferencesKey("low_ram_mode_enabled")
+    val TOP_NOTCH_PINNED = booleanPreferencesKey("top_notch_pinned")
     val WAKE_WORD_ENABLED = booleanPreferencesKey("wake_word_enabled")
     val ABILITY_SCREEN_VISION = booleanPreferencesKey("ability_screen_vision")
     val ABILITY_REMINDERS_MEMORY = booleanPreferencesKey("ability_reminders_memory")
@@ -71,6 +92,7 @@ class PreferencesRepository(private val context: Context) {
     val LEARN_SKILLS_ENABLED = booleanPreferencesKey("learn_skills_enabled")
     val START_ON_BOOT = booleanPreferencesKey("start_on_boot")
     val BUDDY_TOUCH_THROUGH = booleanPreferencesKey("buddy_touch_through")
+    val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
   }
 
   val preferencesFlow: Flow<RoamiesPreferences> =
@@ -92,6 +114,15 @@ class PreferencesRepository(private val context: Context) {
         ledGlowIntensity = (prefs[Keys.LED_GLOW_INTENSITY] ?: 0.72f).coerceIn(0.15f, 1.0f),
         cursorSpeed = (prefs[Keys.CURSOR_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
         gyroscopicMode = GyroscopicMode.fromId(prefs[Keys.GYROSCOPIC_MODE_ID]),
+        actionSpeedMode = ActionSpeedMode.fromId(prefs[Keys.ACTION_SPEED_MODE_ID]),
+        creditSaverEnabled = prefs[Keys.CREDIT_SAVER_ENABLED] ?: true,
+        grokCreditSaverEnabled = prefs[Keys.GROK_CREDIT_SAVER_ENABLED] ?: true,
+        uiTreeFirstEnabled = prefs[Keys.UI_TREE_FIRST_ENABLED] ?: true,
+        frameDiffEnabled = prefs[Keys.FRAME_DIFF_ENABLED] ?: true,
+        maxAgentSteps = (prefs[Keys.MAX_AGENT_STEPS] ?: 6).coerceIn(2, 10),
+        geminiLiveModeEnabled = prefs[Keys.GEMINI_LIVE_MODE_ENABLED] ?: false,
+        lowRamModeEnabled = prefs[Keys.LOW_RAM_MODE_ENABLED] ?: false,
+        topNotchPinned = prefs[Keys.TOP_NOTCH_PINNED] ?: true,
         wakeWordEnabled = prefs[Keys.WAKE_WORD_ENABLED] ?: true,
         screenVisionEnabled = prefs[Keys.ABILITY_SCREEN_VISION] ?: true,
         remindersMemoryEnabled = prefs[Keys.ABILITY_REMINDERS_MEMORY] ?: true,
@@ -101,6 +132,7 @@ class PreferencesRepository(private val context: Context) {
         learnSkillsEnabled = prefs[Keys.LEARN_SKILLS_ENABLED] ?: true,
         startOnBoot = prefs[Keys.START_ON_BOOT] ?: false,
         buddyTouchThrough = prefs[Keys.BUDDY_TOUCH_THROUGH] ?: false,
+        onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
       )
     }
 
@@ -198,5 +230,45 @@ class PreferencesRepository(private val context: Context) {
 
   suspend fun setBuddyTouchThrough(enabled: Boolean) {
     context.roamiesDataStore.edit { it[Keys.BUDDY_TOUCH_THROUGH] = enabled }
+  }
+
+  suspend fun setOnboardingCompleted(completed: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
+  }
+
+  suspend fun setActionSpeedMode(mode: ActionSpeedMode) {
+    context.roamiesDataStore.edit { it[Keys.ACTION_SPEED_MODE_ID] = mode.id }
+  }
+
+  suspend fun setCreditSaverEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.CREDIT_SAVER_ENABLED] = enabled }
+  }
+
+  suspend fun setGrokCreditSaverEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.GROK_CREDIT_SAVER_ENABLED] = enabled }
+  }
+
+  suspend fun setUiTreeFirstEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.UI_TREE_FIRST_ENABLED] = enabled }
+  }
+
+  suspend fun setFrameDiffEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.FRAME_DIFF_ENABLED] = enabled }
+  }
+
+  suspend fun setMaxAgentSteps(steps: Int) {
+    context.roamiesDataStore.edit { it[Keys.MAX_AGENT_STEPS] = steps.coerceIn(2, 10) }
+  }
+
+  suspend fun setGeminiLiveModeEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.GEMINI_LIVE_MODE_ENABLED] = enabled }
+  }
+
+  suspend fun setLowRamModeEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.LOW_RAM_MODE_ENABLED] = enabled }
+  }
+
+  suspend fun setTopNotchPinned(pinned: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.TOP_NOTCH_PINNED] = pinned }
   }
 }

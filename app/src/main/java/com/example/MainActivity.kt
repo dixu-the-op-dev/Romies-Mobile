@@ -5,9 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,15 +17,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.GraphicEq
@@ -50,33 +49,40 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.model.CompanionCharacter
 import com.example.data.model.OverlayRuntimeState
 import com.example.ui.RoamiesViewModel
+import com.example.ui.components.IosAmbientMeshBackground
+import com.example.ui.components.IosFloatingGlassTabBar
+import com.example.ui.components.IosTabItem
 import com.example.ui.screens.AbilitiesPanelScreen
 import com.example.ui.screens.ActivityMemoryScreen
 import com.example.ui.screens.BehaviorPanelScreen
+import com.example.ui.screens.FirstLaunchSetupDialog
 import com.example.ui.screens.GeneralAboutPanelScreen
 import com.example.ui.screens.ModelPanelScreen
 import com.example.ui.screens.VoicePanelScreen
+import com.example.ui.theme.LocalIosGlassTokens
 import com.example.ui.theme.RoamiesMobileTheme
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.iosBouncePress
+import com.example.ui.theme.iosIconPop
+import com.example.ui.theme.iosNavEnter
+import com.example.ui.theme.iosNavExit
+import com.example.ui.theme.iosStatusContentTransform
+import com.example.ui.theme.rememberIosBreathAlpha
 
 private enum class RoamiesPanelSection(
   val route: String,
@@ -101,11 +107,18 @@ class MainActivity : ComponentActivity() {
     setContent {
       val preferences by viewModel.preferences.collectAsStateWithLifecycle()
       val apiKeys by viewModel.apiKeys.collectAsStateWithLifecycle()
+      val routerEndpoints by viewModel.routerEndpoints.collectAsStateWithLifecycle()
+      val creditSaverStats by viewModel.creditSaverStats.collectAsStateWithLifecycle()
+      val isDiscoveringOpenRouter by viewModel.isDiscoveringOpenRouter.collectAsStateWithLifecycle()
+      val openRouterFreeModels by viewModel.openRouterFreeModels.collectAsStateWithLifecycle()
       val permissions by viewModel.permissions.collectAsStateWithLifecycle()
       val overlayState by viewModel.overlayState.collectAsStateWithLifecycle()
       val audioAmplitude by viewModel.audioAmplitude.collectAsStateWithLifecycle()
       val gyroLevel by viewModel.gyroLevel.collectAsStateWithLifecycle()
       val wakeWordActive by viewModel.wakeWordActive.collectAsStateWithLifecycle()
+      val wakeStatusText by viewModel.wakeStatusText.collectAsStateWithLifecycle()
+      val wakeLastHeard by viewModel.wakeLastHeard.collectAsStateWithLifecycle()
+      val wakeRmsLevel by viewModel.wakeRmsLevel.collectAsStateWithLifecycle()
       val modelTestState by viewModel.modelTestState.collectAsStateWithLifecycle()
       val geminiSpeechTestState by viewModel.geminiSpeechTestState.collectAsStateWithLifecycle()
       val geminiImageTestState by viewModel.geminiImageTestState.collectAsStateWithLifecycle()
@@ -119,10 +132,16 @@ class MainActivity : ComponentActivity() {
       val offlineStatus by viewModel.offlineModelStatus.collectAsStateWithLifecycle()
       val recentChats by viewModel.recentChats.collectAsStateWithLifecycle()
       val notice by viewModel.uiNotice.collectAsStateWithLifecycle()
+      val showFirstLaunchWizard by viewModel.showFirstLaunchWizard.collectAsStateWithLifecycle()
 
-      RoamiesMobileTheme(themeMode = preferences.themeMode) {
+      val isSkydive = preferences.character == CompanionCharacter.SKYDIVE
+      RoamiesMobileTheme(
+        themeMode = preferences.themeMode,
+        isSkydiveMinimal = isSkydive,
+      ) {
         RoamiesPanelShell(
           overlayState = overlayState,
+          isSkydiveMinimal = isSkydive,
           notice = notice,
           onClearNotice = { viewModel.clearNotice() },
           activityContent = {
@@ -178,6 +197,10 @@ class MainActivity : ComponentActivity() {
               apiKeys = apiKeys,
               modelTestState = modelTestState,
               offlineStatus = offlineStatus,
+              routerEndpoints = routerEndpoints,
+              creditSaverStats = creditSaverStats,
+              isDiscoveringOpenRouter = isDiscoveringOpenRouter,
+              openRouterFreeModels = openRouterFreeModels,
               onSelectProvider = viewModel::setLlmProvider,
               onSelectModelId = viewModel::setModelId,
               onSetCustomBaseUrl = viewModel::setCustomBaseUrl,
@@ -186,6 +209,18 @@ class MainActivity : ComponentActivity() {
               onDownloadOfflineModel = viewModel::downloadOfflineModel,
               onImportOfflineModel = viewModel::importOfflineModel,
               onDeleteOfflineModel = viewModel::deleteOfflineModel,
+              onToggleCreditSaver = viewModel::setCreditSaverEnabled,
+              onToggleGrokCreditSaver = viewModel::setGrokCreditSaverEnabled,
+              onToggleUiTreeFirst = viewModel::setUiTreeFirstEnabled,
+              onToggleFrameDiff = viewModel::setFrameDiffEnabled,
+              onToggleGeminiLive = viewModel::setGeminiLiveModeEnabled,
+              onChangeMaxAgentSteps = viewModel::setMaxAgentSteps,
+              onResetCreditSaverStats = viewModel::resetCreditSaverStats,
+              onUpsertRouter = viewModel::upsertRouterEndpoint,
+              onToggleRouter = viewModel::toggleRouterEndpoint,
+              onDeleteRouter = viewModel::deleteRouterEndpoint,
+              onClearRouterCooldown = viewModel::clearRouterCooldown,
+              onDiscoverOpenRouterFree = viewModel::discoverOpenRouterFreeModels,
             )
           },
           voiceContent = {
@@ -193,6 +228,9 @@ class MainActivity : ComponentActivity() {
               preferences = preferences,
               apiKeys = apiKeys,
               wakeWordActive = wakeWordActive,
+              wakeStatusText = wakeStatusText,
+              wakeLastHeard = wakeLastHeard,
+              wakeRmsLevel = wakeRmsLevel,
               micGranted = permissions.micGranted,
               geminiSpeechTestState = geminiSpeechTestState,
               geminiImageTestState = geminiImageTestState,
@@ -202,6 +240,7 @@ class MainActivity : ComponentActivity() {
                 viewModel.setWakeWordEnabled(enabled)
                 viewModel.refreshPermissions()
               },
+              onTestWakeWord = viewModel::armInAppWakeWordTest,
               onSelectGeminiVoice = viewModel::setGeminiTtsVoice,
               onSaveGeminiKey = viewModel::saveGeminiSpeechKey,
               onTestGeminiSpeech = viewModel::testGeminiSpeechConnection,
@@ -225,6 +264,9 @@ class MainActivity : ComponentActivity() {
               onToggleBuddyTouchThrough = viewModel::setBuddyTouchThrough,
               onSummonOrToggle = { viewModel.summonOrToggleBuddy() },
               onSnooze5Min = { viewModel.snoozeBuddy5Min() },
+              onSelectActionSpeedMode = viewModel::setActionSpeedMode,
+              onToggleTopNotchPinned = viewModel::setTopNotchPinned,
+              onToggleLowRamMode = viewModel::setLowRamModeEnabled,
             )
           },
           generalContent = {
@@ -234,11 +276,32 @@ class MainActivity : ComponentActivity() {
               onChangeOpacity = viewModel::setOverlayOpacity,
               onToggleLearnSkills = viewModel::setLearnSkillsEnabled,
               onToggleStartOnBoot = viewModel::setStartOnBoot,
+              onOpenSetupWizard = viewModel::openSetupWizard,
               onBuildExportJson = viewModel::buildExportJson,
               onClearMemory = viewModel::clearAllMemory,
             )
           },
         )
+
+        if (showFirstLaunchWizard) {
+          FirstLaunchSetupDialog(
+            preferences = preferences,
+            apiKeys = apiKeys,
+            permissions = permissions,
+            onRefreshPermissions = viewModel::refreshPermissions,
+            onRequestScreenVision = viewModel::requestScreenVisionFromApp,
+            onSelectCharacter = viewModel::setCharacter,
+            onSelectProvider = viewModel::setLlmProvider,
+            onSaveProviderKey = viewModel::saveProviderKey,
+            onToggleWakeWord = viewModel::setWakeWordEnabled,
+            onToggleAccessibilityControl = viewModel::setAccessibilityControlEnabled,
+            onSelectGyroscopicMode = viewModel::setGyroscopicMode,
+            onSkipSetup = { viewModel.completeFirstLaunchSetup(summonBuddyAfter = false) },
+            onCompleteSetup = { summon ->
+              viewModel.completeFirstLaunchSetup(summonBuddyAfter = summon)
+            },
+          )
+        }
       }
     }
   }
@@ -253,6 +316,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RoamiesPanelShell(
   overlayState: OverlayRuntimeState,
+  isSkydiveMinimal: Boolean,
   notice: String?,
   onClearNotice: () -> Unit,
   activityContent: @Composable () -> Unit,
@@ -266,6 +330,7 @@ private fun RoamiesPanelShell(
   val navBackStackEntry by navController.currentBackStackEntryAsState()
   val currentRoute = navBackStackEntry?.destination?.route ?: RoamiesPanelSection.ACTIVITY.route
   val snackbarHostState = remember { SnackbarHostState() }
+  val tokens = LocalIosGlassTokens.current
 
   LaunchedEffect(notice) {
     if (!notice.isNullOrBlank()) {
@@ -274,8 +339,8 @@ private fun RoamiesPanelShell(
     }
   }
 
-  val navigateSection: (RoamiesPanelSection) -> Unit = { section ->
-    navController.navigate(section.route) {
+  val navigateByRoute: (String) -> Unit = { route ->
+    navController.navigate(route) {
       popUpTo(navController.graph.findStartDestination().id) { saveState = true }
       launchSingleTop = true
       restoreState = true
@@ -289,69 +354,70 @@ private fun RoamiesPanelShell(
       RoamiesPanelSection.MODEL,
       RoamiesPanelSection.VOICE,
       RoamiesPanelSection.BEHAVIOR,
-    )
+    ).map { IosTabItem(it.route, it.label, it.shortLabel, it.icon) }
   }
 
-  val isDark = MaterialTheme.colorScheme.background.luminance() < 0.2f
+  val activeSection =
+    RoamiesPanelSection.entries.firstOrNull { it.route == currentRoute }
+      ?: RoamiesPanelSection.ACTIVITY
 
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val useRail = maxWidth >= 600.dp
 
-    Box(
-      modifier =
-        Modifier.fillMaxSize().let { base ->
-          if (isDark) {
-            base.background(
-              Brush.radialGradient(
-                colors =
-                  listOf(
-                    Color(0xFF0F2622),
-                    MaterialTheme.colorScheme.background,
-                  ),
-                center = Offset(320f, 120f),
-                radius = 1200f,
-              )
-            )
-          } else {
-            base.background(MaterialTheme.colorScheme.background)
-          }
-        }
-    ) {
+    IosAmbientMeshBackground {
       Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
           TopAppBar(
             title = {
-              Column {
+              Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
-                  text = "Roamies Mobile",
-                  style = MaterialTheme.typography.titleLarge,
+                  text = if (isSkydiveMinimal) "Skydive" else "Roamies",
+                  style = MaterialTheme.typography.headlineSmall,
                   fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.onBackground,
                 )
-                Text(
-                  text = "CONTROL PANEL",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.primary,
-                )
+                AnimatedContent(
+                  targetState = activeSection.label,
+                  transitionSpec = { iosStatusContentTransform() },
+                  label = "header_subtitle_swap",
+                ) { subtitle ->
+                  Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
               }
             },
             actions = {
-              StatusPill(state = overlayState, modifier = Modifier.padding(end = 4.dp))
+              StatusPill(state = overlayState, modifier = Modifier.padding(end = 6.dp))
               if (!useRail) {
-                IconButton(
-                  onClick = { navigateSection(RoamiesPanelSection.GENERAL) },
-                  modifier = Modifier.padding(end = 6.dp).testTag("nav_general"),
+                val isGeneral = currentRoute == RoamiesPanelSection.GENERAL.route
+                Surface(
+                  shape = CircleShape,
+                  color =
+                    if (isGeneral) MaterialTheme.colorScheme.primaryContainer
+                    else tokens.glassFillTop,
+                  border = BorderStroke(1.dp, tokens.glassBorderTop.copy(alpha = 0.45f)),
+                  modifier = Modifier.padding(end = 10.dp).iosBouncePress(pressedScale = 0.90f),
                 ) {
-                  Icon(
-                    imageVector = Icons.Filled.Tune,
-                    contentDescription = "General & About",
-                    tint =
-                      if (currentRoute == RoamiesPanelSection.GENERAL.route)
-                        MaterialTheme.colorScheme.primary
-                      else MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
+                  IconButton(
+                    onClick = { navigateByRoute(RoamiesPanelSection.GENERAL.route) },
+                    modifier = Modifier.testTag("nav_general"),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Filled.Tune,
+                      contentDescription = "General & About",
+                      tint =
+                        if (isGeneral) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                      modifier = Modifier.size(20.dp).iosIconPop(isGeneral),
+                    )
+                  }
                 }
               }
             },
@@ -359,15 +425,17 @@ private fun RoamiesPanelShell(
               TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.Transparent,
                 titleContentColor = MaterialTheme.colorScheme.onBackground,
+                actionIconContentColor = MaterialTheme.colorScheme.onBackground,
               ),
           )
         },
         bottomBar = {
           if (!useRail) {
-            FloatingLiquidGlassBottomBar(
-              sections = primaryBottomTabs,
+            IosFloatingGlassTabBar(
+              items = primaryBottomTabs,
               currentRoute = currentRoute,
-              onSelect = navigateSection,
+              onSelect = { item -> navigateByRoute(item.route) },
+              modifier = Modifier.navigationBarsPadding(),
             )
           }
         },
@@ -375,16 +443,21 @@ private fun RoamiesPanelShell(
         Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
           if (useRail) {
             NavigationRail(
-              containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+              containerColor = tokens.glassBarFill,
+              contentColor = MaterialTheme.colorScheme.onSurface,
               modifier = Modifier.testTag("panel_navigation_rail"),
             ) {
               RoamiesPanelSection.entries.forEach { section ->
                 val selected = currentRoute == section.route
                 NavigationRailItem(
                   selected = selected,
-                  onClick = { navigateSection(section) },
+                  onClick = { navigateByRoute(section.route) },
                   icon = {
-                    Icon(imageVector = section.icon, contentDescription = section.label)
+                    Icon(
+                      imageVector = section.icon,
+                      contentDescription = section.label,
+                      modifier = Modifier.iosIconPop(selected),
+                    )
                   },
                   label = { Text(section.shortLabel) },
                   modifier = Modifier.testTag("rail_${section.route}"),
@@ -396,6 +469,10 @@ private fun RoamiesPanelShell(
           NavHost(
             navController = navController,
             startDestination = RoamiesPanelSection.ACTIVITY.route,
+            enterTransition = { iosNavEnter(forward = true) },
+            exitTransition = { iosNavExit(forward = true) },
+            popEnterTransition = { iosNavEnter(forward = false) },
+            popExitTransition = { iosNavExit(forward = false) },
             modifier = Modifier.weight(1f).fillMaxSize(),
           ) {
             composable(RoamiesPanelSection.ACTIVITY.route) { activityContent() }
@@ -412,107 +489,57 @@ private fun RoamiesPanelShell(
 }
 
 @Composable
-private fun FloatingLiquidGlassBottomBar(
-  sections: List<RoamiesPanelSection>,
-  currentRoute: String,
-  onSelect: (RoamiesPanelSection) -> Unit,
-) {
-  val isDark = MaterialTheme.colorScheme.background.luminance() < 0.2f
-  val barBg = if (isDark) Color(0xE00D171C) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-  val borderCol =
-    if (isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
-    else MaterialTheme.colorScheme.outline
-
-  Box(
-    modifier =
-      Modifier.fillMaxWidth()
-        .navigationBarsPadding()
-        .padding(horizontal = 14.dp, vertical = 10.dp),
-    contentAlignment = Alignment.Center,
-  ) {
-    Surface(
-      shape = RoundedCornerShape(26.dp),
-      color = barBg,
-      border = BorderStroke(1.dp, borderCol),
-      shadowElevation = 14.dp,
-      modifier = Modifier.fillMaxWidth().testTag("panel_mobile_bottom_bar"),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        sections.forEach { section ->
-          val selected = currentRoute == section.route
-          val itemBg =
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-            else Color.Transparent
-          val contentTint =
-            if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant
-
-          Column(
-            modifier =
-              Modifier.weight(1f)
-                .clip(RoundedCornerShape(18.dp))
-                .background(itemBg)
-                .clickable { onSelect(section) }
-                .padding(vertical = 6.dp, horizontal = 2.dp)
-                .testTag("nav_${section.route}"),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-          ) {
-            Icon(
-              imageVector = section.icon,
-              contentDescription = section.label,
-              tint = contentTint,
-              modifier = Modifier.size(20.dp),
-            )
-            Text(
-              text = section.shortLabel,
-              color = contentTint,
-              fontSize = 10.sp,
-              fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
-      }
-    }
-  }
-}
-
-@Composable
 private fun StatusPill(state: OverlayRuntimeState, modifier: Modifier = Modifier) {
-  val accent =
-    when (state) {
-      OverlayRuntimeState.OFF -> MaterialTheme.colorScheme.onSurfaceVariant
-      OverlayRuntimeState.ACTIVE -> SuccessGreen
-      OverlayRuntimeState.SNOOZED,
-      OverlayRuntimeState.LISTENING,
-      OverlayRuntimeState.THINKING -> WarningAmber
-      OverlayRuntimeState.ACTING,
-      OverlayRuntimeState.GUIDING -> MaterialTheme.colorScheme.primary
-    }
+  val tokens = LocalIosGlassTokens.current
+  val accent by
+    animateColorAsState(
+      targetValue =
+        when (state) {
+          OverlayRuntimeState.OFF -> MaterialTheme.colorScheme.onSurfaceVariant
+          OverlayRuntimeState.ACTIVE -> SuccessGreen
+          OverlayRuntimeState.SNOOZED,
+          OverlayRuntimeState.LISTENING,
+          OverlayRuntimeState.THINKING -> WarningAmber
+          OverlayRuntimeState.ACTING,
+          OverlayRuntimeState.GUIDING -> MaterialTheme.colorScheme.primary
+        },
+      animationSpec = tween(260),
+      label = "status_pill_color",
+    )
+  val pulse = rememberIosBreathAlpha(min = 0.42f, max = 1f, durationMs = 1500)
 
   Surface(
-    shape = RoundedCornerShape(999.dp),
-    color = accent.copy(alpha = 0.14f),
-    border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
-    modifier = modifier.testTag("top_status_pill"),
+    shape = CircleShape,
+    color = tokens.glassFillTop,
+    contentColor = accent,
+    border = BorderStroke(1.dp, tokens.glassBorderTop.copy(alpha = 0.50f)),
+    modifier = modifier.iosBouncePress(pressedScale = 0.94f).testTag("top_status_pill"),
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+      modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      Surface(shape = CircleShape, color = accent, modifier = Modifier.size(8.dp)) {}
-      Text(
-        text = state.label,
-        style = MaterialTheme.typography.labelLarge,
-        color = accent,
+      Box(
+        modifier =
+          Modifier.size(7.dp)
+            .clip(CircleShape)
+            .background(
+              accent.copy(alpha = if (state == OverlayRuntimeState.OFF) 0.7f else pulse)
+            )
       )
+      AnimatedContent(
+        targetState = state.label,
+        transitionSpec = { iosStatusContentTransform() },
+        label = "status_label_morph",
+      ) { label ->
+        Text(
+          text = label,
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+      }
     }
   }
 }

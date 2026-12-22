@@ -23,8 +23,9 @@ class MicPermissionPromptActivity : ComponentActivity() {
           }
         startService(intent)
       } else {
-        RuntimeOverlayBus.setStatusBanner(
-          "Microphone permission required for voice. Hold buddy 3s to Type instead."
+        RuntimeOverlayBus.reportDynamicError(
+          shortTitle = "Mic Denied",
+          details = "Microphone permission required for voice. Hold buddy 3s to Type instead.",
         )
       }
       finish()

@@ -1,5 +1,6 @@
 package com.example.ai
 
+import android.graphics.BitmapFactory
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -266,6 +267,40 @@ class GeminiApiClient {
         }
       }
 
+      // Clean fallback to Imagen 3 (:predict) if generateContent image models failed or returned no image
+      val imagenPayload =
+        JSONObject().apply {
+          put(
+            "instances",
+            JSONArray().put(JSONObject().put("prompt", cleanPrompt)),
+          )
+          put(
+            "parameters",
+            JSONObject().apply {
+              put("sampleCount", 1)
+            },
+          )
+        }
+      val imagenUrl = "https://generativelanguage.googleapis.com/v1beta/models/$IMAGEN_FALLBACK_MODEL:predict"
+      val imagenReq =
+        Request.Builder()
+          .url(imagenUrl)
+          .addHeader("x-goog-api-key", trimmedKey)
+          .post(imagenPayload.toString().toRequestBody(jsonMediaType))
+          .build()
+      try {
+        httpClient.newCall(imagenReq).execute().use { response ->
+          val raw = response.body?.string().orEmpty()
+          if (response.isSuccessful) {
+            extractImagenPredictResult(raw, cleanPrompt)?.let {
+              return@withContext Result.success(it)
+            }
+          } else if (lastError.message.isNullOrBlank()) {
+            lastError = IllegalStateException(parseApiError(response.code, raw, "Image"))
+          }
+        }
+      } catch (_: Exception) {}
+
       Result.failure(lastError)
     }
 
@@ -298,10 +333,38 @@ class GeminiApiClient {
       }
 
       val bytes = imageBytes ?: return null
+      // Verify bytes actually decode cleanly as an in-memory Bitmap before recycling check bitmap
+      val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+      if (opts.outWidth <= 0 || opts.outHeight <= 0) {
+        val full = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        full.recycle()
+      }
       GeneratedImageResult(
         imageBytes = bytes,
         mimeType = imageMime,
         caption = captionBuilder.toString().trim(),
+      )
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  private fun extractImagenPredictResult(rawBody: String, prompt: String): GeneratedImageResult? {
+    return try {
+      val root = JSONObject(rawBody)
+      val predictions = root.optJSONArray("predictions") ?: return null
+      if (predictions.length() == 0) return null
+      val first = predictions.optJSONObject(0) ?: return null
+      val b64 = first.optString("bytesBase64Encoded", "")
+      if (b64.isBlank()) return null
+      val mime = first.optString("mimeType", "image/png").ifBlank { "image/png" }
+      val bytes = Base64.decode(b64, Base64.DEFAULT)
+      if (bytes.isEmpty()) return null
+      GeneratedImageResult(
+        imageBytes = bytes,
+        mimeType = mime,
+        caption = prompt.take(80),
       )
     } catch (_: Exception) {
       null
@@ -395,5 +458,6 @@ class GeminiApiClient {
     const val GEMINI_TTS_FALLBACK_MODEL = "gemini-2.5-flash-tts"
     const val GEMINI_IMAGE_MODEL = "gemini-2.5-flash-image"
     const val GEMINI_IMAGE_FALLBACK_MODEL = "gemini-2.0-flash-preview-image-generation"
+    const val IMAGEN_FALLBACK_MODEL = "imagen-3.0-generate-002"
   }
 }

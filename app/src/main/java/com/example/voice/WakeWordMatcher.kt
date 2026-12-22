@@ -31,6 +31,10 @@ object WakeWordMatcher {
     listOf(
       "wake up",
       "hey",
+      "hay",
+      "he",
+      "ay",
+      "a",
       "hi",
       "ok",
       "okay",
@@ -54,14 +58,28 @@ object WakeWordMatcher {
       AliasEntry("romie", "Roamie", character = CompanionCharacter.ROAMIE_LED),
       AliasEntry("romy", "Roamie", character = CompanionCharacter.ROAMIE_LED),
       AliasEntry("romi", "Roamie", character = CompanionCharacter.ROAMIE_LED),
+      AliasEntry("rami", "Roamie", character = CompanionCharacter.ROAMIE_LED),
+      AliasEntry("rommy", "Roamie", character = CompanionCharacter.ROAMIE_LED),
       AliasEntry("roamy", "Roamie", character = CompanionCharacter.ROAMIE_LED),
       AliasEntry("roamies", "Roamie", character = CompanionCharacter.ROAMIE_LED),
       AliasEntry("roomie", "Roamie", character = CompanionCharacter.ROAMIE_LED),
+      AliasEntry("roomy", "Roamie", character = CompanionCharacter.ROAMIE_LED),
+      AliasEntry("romee", "Roamie", character = CompanionCharacter.ROAMIE_LED),
+      AliasEntry("rome", "Roamie", character = CompanionCharacter.ROAMIE_LED, allowStandalone = false),
+      // ChatGPT Skydive
+      AliasEntry("chatgpt skydive", "ChatGPT Skydive", character = CompanionCharacter.SKYDIVE),
+      AliasEntry("chat gpt skydive", "ChatGPT Skydive", character = CompanionCharacter.SKYDIVE),
+      AliasEntry("sky dive", "Skydive", character = CompanionCharacter.SKYDIVE),
+      AliasEntry("skydive", "Skydive", character = CompanionCharacter.SKYDIVE),
+      AliasEntry("skydrive", "Skydive", character = CompanionCharacter.SKYDIVE),
+      AliasEntry("sky drive", "Skydive", character = CompanionCharacter.SKYDIVE),
+      AliasEntry("sky", "Skydive", character = CompanionCharacter.SKYDIVE, allowStandalone = false),
       // JARVIS
       AliasEntry("jarvis", "JARVIS", character = CompanionCharacter.JARVIS),
       AliasEntry("jarvish", "JARVIS", character = CompanionCharacter.JARVIS),
       AliasEntry("jarves", "JARVIS", character = CompanionCharacter.JARVIS),
       AliasEntry("jervis", "JARVIS", character = CompanionCharacter.JARVIS),
+      AliasEntry("jerviz", "JARVIS", character = CompanionCharacter.JARVIS),
       AliasEntry("jarviz", "JARVIS", character = CompanionCharacter.JARVIS),
       AliasEntry("jarwis", "JARVIS", character = CompanionCharacter.JARVIS),
       // GlayOS
@@ -182,6 +200,7 @@ object WakeWordMatcher {
   fun supportedExamples(): List<String> =
     listOf(
       "Hey Romie",
+      "Hey Skydive",
       "Hey Jarvis",
       "Hey Glay",
       "Hey Ultren / Ultron",

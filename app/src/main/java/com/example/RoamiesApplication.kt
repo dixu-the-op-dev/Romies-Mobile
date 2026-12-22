@@ -16,6 +16,7 @@ import com.example.data.local.SecureKeyStore
 import com.example.data.repository.RoamiesRepository
 import com.example.reminders.ReminderScheduler
 import com.example.voice.SpeechVoiceController
+import com.example.voice.VoiceOutputManager
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,8 +42,11 @@ class RoamiesApplication : Application() {
   val llmApiClient: LlmApiClient by lazy { LlmApiClient(offlineGemmaEngine) }
   val geminiApiClient: GeminiApiClient by lazy { GeminiApiClient() }
   val mcpAndWebEngine: McpAndWebEngine by lazy { McpAndWebEngine() }
+  val voiceOutputManager: VoiceOutputManager by lazy {
+    VoiceOutputManager(this, geminiApiClient)
+  }
   val voiceController: SpeechVoiceController by lazy {
-    SpeechVoiceController(this, geminiApiClient, llmApiClient)
+    SpeechVoiceController(this, geminiApiClient, llmApiClient, voiceOutputManager)
   }
   val reminderScheduler: ReminderScheduler by lazy { ReminderScheduler(this) }
 

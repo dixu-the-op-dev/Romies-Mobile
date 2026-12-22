@@ -18,6 +18,7 @@ import com.example.RoamiesApplication
 import com.example.ai.McpConnectorPreset
 import com.example.ai.OfflineGemmaVariant
 import com.example.ai.OfflineModelStatus
+import com.example.ai.WebSnapshotCapturer
 import com.example.data.RuntimeOverlayBus
 import com.example.data.local.ApiKeyState
 import com.example.data.local.ChatMessageEntity
@@ -27,13 +28,16 @@ import com.example.data.local.ReminderEntity
 import com.example.data.local.RoamiesPreferences
 import com.example.data.local.SkillEntity
 import android.util.Base64
+import com.example.data.model.ActionSpeedMode
 import com.example.data.model.BuddySize
 import com.example.data.model.CompanionCharacter
+import com.example.data.model.CreditSaverStats
 import com.example.data.model.ExplainCardContent
 import com.example.data.model.GeminiTtsVoice
 import com.example.data.model.GyroscopicMode
 import com.example.data.model.LlmProvider
 import com.example.data.model.OverlayRuntimeState
+import com.example.data.model.RouterEndpointEntry
 import com.example.data.model.SpeechInputMode
 import com.example.data.model.StructuredBuddyResponse
 import com.example.data.model.ThemeMode
@@ -42,6 +46,7 @@ import com.example.service.MediaProjectionPromptActivity
 import com.example.service.RoamiesA11yBridge
 import com.example.service.RoamiesAccessibilityService
 import com.example.service.RoamiesOverlayService
+import com.example.ui.components.resolveSolid3DModelType
 import java.util.Calendar
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -81,6 +86,8 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
     )
 
   val apiKeys: StateFlow<ApiKeyState> = repo.secureKeyStore.keyState
+  val routerEndpoints: StateFlow<List<RouterEndpointEntry>> = repo.secureKeyStore.routerEndpoints
+  val creditSaverStats: StateFlow<CreditSaverStats> = RuntimeOverlayBus.creditSaverStats
   val memories: StateFlow<List<MemoryEntity>> =
     repo.memoriesFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
   val reminders: StateFlow<List<ReminderEntity>> =
@@ -96,6 +103,9 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
   val audioAmplitude: StateFlow<Float> = RuntimeOverlayBus.audioAmplitude
   val gyroLevel: StateFlow<Float> = RuntimeOverlayBus.gyroLevel
   val wakeWordActive: StateFlow<Boolean> = RuntimeOverlayBus.wakeWordActive
+  val wakeStatusText: StateFlow<String> = RuntimeOverlayBus.wakeStatusText
+  val wakeLastHeard: StateFlow<String> = RuntimeOverlayBus.wakeLastHeard
+  val wakeRmsLevel: StateFlow<Float> = RuntimeOverlayBus.wakeRmsLevel
   val latestResponse: StateFlow<StructuredBuddyResponse?> = RuntimeOverlayBus.latestResponse
 
   private val _permissions = MutableStateFlow(readPermissions(app))
@@ -118,10 +128,19 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
   private val _isDiscoveringMcp = MutableStateFlow(false)
   val isDiscoveringMcp: StateFlow<Boolean> = _isDiscoveringMcp.asStateFlow()
 
+  private val _isDiscoveringOpenRouter = MutableStateFlow(false)
+  val isDiscoveringOpenRouter: StateFlow<Boolean> = _isDiscoveringOpenRouter.asStateFlow()
+
+  private val _openRouterFreeModels = MutableStateFlow<List<String>>(emptyList())
+  val openRouterFreeModels: StateFlow<List<String>> = _openRouterFreeModels.asStateFlow()
+
   val offlineModelStatus: StateFlow<OfflineModelStatus> = app.offlineGemmaEngine.status
 
   private val _uiNotice = MutableStateFlow<String?>(null)
   val uiNotice: StateFlow<String?> = _uiNotice.asStateFlow()
+
+  private val _showFirstLaunchWizard = MutableStateFlow(false)
+  val showFirstLaunchWizard: StateFlow<Boolean> = _showFirstLaunchWizard.asStateFlow()
 
   private val accessibilityManager =
     app.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
@@ -137,6 +156,12 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
     }
 
   init {
+    viewModelScope.launch {
+      val initialPrefs = repo.preferencesFlow.first()
+      if (!initialPrefs.onboardingCompleted) {
+        _showFirstLaunchWizard.value = true
+      }
+    }
     viewModelScope.launch {
       RuntimeOverlayBus.hasScreenVisionGrant.collect { refreshPermissions() }
     }
@@ -191,6 +216,36 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
 
   fun clearNotice() {
     _uiNotice.value = null
+  }
+
+  fun openSetupWizard() {
+    refreshPermissions()
+    _showFirstLaunchWizard.value = true
+  }
+
+  fun setOnboardingCompleted(completed: Boolean) {
+    viewModelScope.launch { repo.preferencesRepository.setOnboardingCompleted(completed) }
+  }
+
+  fun completeFirstLaunchSetup(summonBuddyAfter: Boolean) {
+    viewModelScope.launch {
+      repo.preferencesRepository.setOnboardingCompleted(true)
+      _showFirstLaunchWizard.value = false
+      if (summonBuddyAfter && Settings.canDrawOverlays(app)) {
+        if (overlayState.value == OverlayRuntimeState.OFF) {
+          ContextCompat.startForegroundService(app, Intent(app, RoamiesOverlayService::class.java))
+        } else if (overlayState.value == OverlayRuntimeState.SNOOZED) {
+          app.startService(
+            Intent(app, RoamiesOverlayService::class.java).apply {
+              action = RoamiesOverlayService.ACTION_WAKE_BUDDY
+            }
+          )
+        }
+        _uiNotice.value = "Setup complete! Hold your buddy 3s anytime to open the Pixel Radial Menu."
+      } else if (summonBuddyAfter) {
+        _uiNotice.value = "Setup saved! Grant Display over other apps when ready to summon your buddy."
+      }
+    }
   }
 
   fun saveProviderKey(provider: LlmProvider, key: String) {
@@ -393,9 +448,16 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
     val clean = prompt.trim()
     if (clean.isEmpty()) return
     val prefs = preferences.value
-    val providerKey = repo.secureKeyStore.getKeyForProvider(prefs.llmProvider)
-    if (providerKey.isBlank() && prefs.llmProvider != LlmProvider.CUSTOM && prefs.llmProvider != LlmProvider.GEMMA_ON_DEVICE) {
-      _uiNotice.value = "Add your ${prefs.llmProvider.displayName} API key in the Model section."
+    val (providerKey, _) = repo.secureKeyStore.nextKeyForProvider(prefs.llmProvider)
+    val extraKeys = repo.secureKeyStore.getKeysForProvider(prefs.llmProvider)
+    val availableRouters = repo.secureKeyStore.getRouterEndpoints()
+    if (
+      providerKey.isBlank() &&
+        availableRouters.none { it.isAvailable() } &&
+        prefs.llmProvider != LlmProvider.CUSTOM &&
+        prefs.llmProvider != LlmProvider.GEMMA_ON_DEVICE
+    ) {
+      _uiNotice.value = "Add your ${prefs.llmProvider.displayName} API key or a free router in the Model section."
       return
     }
     viewModelScope.launch {
@@ -415,13 +477,20 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
           skills = activeSkills,
           mcpServers = enabledMcp,
           recentMessages = hist,
+          routerEndpoints = availableRouters,
+          extraProviderKeys = extraKeys,
+          onRouterUsed = { label, keyIdx, didFailover ->
+            RuntimeOverlayBus.setActiveRouterTelemetry(label, keyIdx, didFailover)
+          },
+          onRouter429 = { routerId -> repo.secureKeyStore.recordRouter429(routerId) },
+          onRouterSuccess = { routerId -> repo.secureKeyStore.recordRouterSuccess(routerId) },
         )
 
       firstRes.fold(
         onSuccess = { firstResp ->
-          val toolObs = buildToolObservation(firstResp, prefs, enabledMcp)
+          val toolOutcome = buildToolObservation(firstResp, prefs, enabledMcp)
           val finalRes =
-            if (toolObs != null) {
+            if (toolOutcome.observationText != null) {
               app.llmApiClient.askRoamies(
                 apiKey = providerKey,
                 userPrompt = clean,
@@ -430,11 +499,19 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
                 skills = activeSkills,
                 mcpServers = enabledMcp,
                 recentMessages = hist,
-                toolObservation = toolObs,
+                toolObservation = toolOutcome.observationText,
+                routerEndpoints = availableRouters,
+                extraProviderKeys = extraKeys,
+                onRouterUsed = { label, keyIdx, didFailover ->
+                  RuntimeOverlayBus.setActiveRouterTelemetry(label, keyIdx, didFailover)
+                },
+                onRouter429 = { routerId -> repo.secureKeyStore.recordRouter429(routerId) },
+                onRouterSuccess = { routerId -> repo.secureKeyStore.recordRouterSuccess(routerId) },
               )
             } else Result.success(firstResp)
 
-          val finalStructured = finalRes.getOrDefault(firstResp)
+          val rawStructured = finalRes.getOrDefault(firstResp)
+          val finalStructured = attachWebSource(rawStructured, toolOutcome)
           val imgPrompt = finalStructured.imagePrompt?.trim().orEmpty()
           val enriched =
             if (imgPrompt.isNotBlank()) {
@@ -448,6 +525,7 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
                         cardType = "generated_image",
                         title = "Generated Image",
                         summary = finalStructured.spokenSummary,
+                        statusBadge = "Image",
                       )
                   finalStructured.copy(
                     explainCard =
@@ -455,6 +533,7 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
                         cardType = "generated_image",
                         generatedImageBase64 = b64,
                         generatedImageMimeType = gen.mimeType,
+                        statusBadge = baseCard.statusBadge ?: "Image",
                       )
                   )
                 },
@@ -476,18 +555,30 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
     }
   }
 
+  private data class InAppToolOutcome(
+    val observationText: String? = null,
+    val webSourceUrl: String? = null,
+    val webSourceDomain: String? = null,
+    val webSnapshotBase64: String? = null,
+  )
+
   private suspend fun buildToolObservation(
     resp: StructuredBuddyResponse,
     prefs: RoamiesPreferences,
     enabledMcp: List<McpServerEntity>,
-  ): String? {
+  ): InAppToolOutcome {
     val parts = mutableListOf<String>()
+    var primaryUrl: String? = null
     if (prefs.webSearchEnabled && !resp.webSearchQuery.isNullOrBlank()) {
       app.mcpAndWebEngine.searchWeb(resp.webSearchQuery).onSuccess {
         parts.add("Web Search (${resp.webSearchQuery}):\n$it")
+        if (primaryUrl == null) {
+          primaryUrl = WebSnapshotCapturer.extractFirstWebUrl(it)
+        }
       }
     }
     if (prefs.webSearchEnabled && !resp.fetchPageUrl.isNullOrBlank()) {
+      primaryUrl = resp.fetchPageUrl
       app.mcpAndWebEngine.fetchWebPageText(resp.fetchPageUrl).onSuccess {
         parts.add("Webpage Content (${resp.fetchPageUrl}):\n$it")
       }
@@ -511,7 +602,39 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
         .onSuccess { parts.add("MCP ${srv.name}.${call.toolName}:\n$it") }
         .onFailure { parts.add("MCP error: ${it.message}") }
     }
-    return if (parts.isEmpty()) null else parts.joinToString("\n\n")
+    val snap = primaryUrl?.let { WebSnapshotCapturer.captureSnapshot(app, it) }
+    return InAppToolOutcome(
+      observationText = if (parts.isEmpty()) null else parts.joinToString("\n\n"),
+      webSourceUrl = snap?.url ?: primaryUrl,
+      webSourceDomain = snap?.domain ?: primaryUrl?.let { WebSnapshotCapturer.extractDomain(it) },
+      webSnapshotBase64 = snap?.jpegBase64,
+    )
+  }
+
+  private fun attachWebSource(
+    resp: StructuredBuddyResponse,
+    outcome: InAppToolOutcome,
+  ): StructuredBuddyResponse {
+    val srcUrl = outcome.webSourceUrl ?: return resp
+    val baseCard =
+      resp.explainCard
+        ?: ExplainCardContent(
+          cardType = "web_source",
+          title = outcome.webSourceDomain ?: "Web Result",
+          summary = resp.spokenSummary,
+          statusBadge = "Web",
+        )
+    val keep3d = resolveSolid3DModelType(baseCard.model3dShape) != null
+    val updatedType = if (keep3d || baseCard.cardType != "summary") baseCard.cardType else "web_source"
+    return resp.copy(
+      explainCard =
+        baseCard.copy(
+          cardType = updatedType,
+          webSourceUrl = baseCard.webSourceUrl ?: srcUrl,
+          webSourceDomain = baseCard.webSourceDomain ?: outcome.webSourceDomain,
+          webSourceSnapshotBase64 = baseCard.webSourceSnapshotBase64 ?: outcome.webSnapshotBase64,
+        )
+    )
   }
 
   private suspend fun handleInAppResponse(
@@ -740,7 +863,42 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
   }
 
   fun setWakeWordEnabled(enabled: Boolean) {
-    viewModelScope.launch { repo.preferencesRepository.setWakeWordEnabled(enabled) }
+    viewModelScope.launch {
+      repo.preferencesRepository.setWakeWordEnabled(enabled)
+      if (!enabled) {
+        app.voiceController.stopWakeWordDetection()
+      } else if (overlayState.value == OverlayRuntimeState.OFF && app.voiceController.hasMicPermission()) {
+        // Arm immediately in-app so users can test "Hey Roamie" / "Hey Skydive" right away
+        armInAppWakeWordTest()
+      }
+    }
+  }
+
+  fun armInAppWakeWordTest() {
+    if (!app.voiceController.hasMicPermission()) {
+      _uiNotice.value = "Grant Microphone permission to test wake word."
+      return
+    }
+    val prefs = preferences.value
+    val groqKey = repo.secureKeyStore.getKeyForProvider(LlmProvider.GROQ)
+    app.voiceController.startWakeWordDetection(
+      mode = prefs.speechInputMode,
+      groqApiKey = groqKey,
+    ) { match ->
+      _uiNotice.value = "Wake word heard: \"${match.matchedAlias}\"!"
+      RuntimeOverlayBus.triggerWakeBurst()
+      val cmd = match.trailingCommand.trim()
+      if (cmd.isNotEmpty()) {
+        askInApp(cmd)
+      }
+      // Keep listening for the next test phrase when overlay is off
+      if (overlayState.value == OverlayRuntimeState.OFF && preferences.value.wakeWordEnabled) {
+        viewModelScope.launch {
+          kotlinx.coroutines.delay(900L)
+          app.voiceController.rearmWakeWordIfSaved()
+        }
+      }
+    }
   }
 
   fun setScreenVisionEnabled(enabled: Boolean) {
@@ -773,6 +931,82 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
 
   fun setBuddyTouchThrough(enabled: Boolean) {
     viewModelScope.launch { repo.preferencesRepository.setBuddyTouchThrough(enabled) }
+  }
+
+  fun setActionSpeedMode(mode: ActionSpeedMode) {
+    viewModelScope.launch { repo.preferencesRepository.setActionSpeedMode(mode) }
+  }
+
+  fun setCreditSaverEnabled(enabled: Boolean) {
+    viewModelScope.launch { repo.preferencesRepository.setCreditSaverEnabled(enabled) }
+  }
+
+  fun setGrokCreditSaverEnabled(enabled: Boolean) {
+    viewModelScope.launch { repo.preferencesRepository.setGrokCreditSaverEnabled(enabled) }
+  }
+
+  fun setUiTreeFirstEnabled(enabled: Boolean) {
+    viewModelScope.launch { repo.preferencesRepository.setUiTreeFirstEnabled(enabled) }
+  }
+
+  fun setFrameDiffEnabled(enabled: Boolean) {
+    viewModelScope.launch { repo.preferencesRepository.setFrameDiffEnabled(enabled) }
+  }
+
+  fun setMaxAgentSteps(steps: Int) {
+    viewModelScope.launch { repo.preferencesRepository.setMaxAgentSteps(steps) }
+  }
+
+  fun setGeminiLiveModeEnabled(enabled: Boolean) {
+    viewModelScope.launch { repo.preferencesRepository.setGeminiLiveModeEnabled(enabled) }
+  }
+
+  fun setLowRamModeEnabled(enabled: Boolean) {
+    viewModelScope.launch { repo.preferencesRepository.setLowRamModeEnabled(enabled) }
+  }
+
+  fun setTopNotchPinned(pinned: Boolean) {
+    viewModelScope.launch { repo.preferencesRepository.setTopNotchPinned(pinned) }
+  }
+
+  fun resetCreditSaverStats() {
+    RuntimeOverlayBus.resetCreditSaverStats()
+    _uiNotice.value = "Credit Saver stats reset."
+  }
+
+  fun upsertRouterEndpoint(entry: RouterEndpointEntry) {
+    repo.secureKeyStore.upsertRouterEndpoint(entry)
+    _uiNotice.value = "Added ${entry.name} to failover pool."
+  }
+
+  fun toggleRouterEndpoint(id: String, enabled: Boolean) {
+    repo.secureKeyStore.toggleRouterEndpoint(id, enabled)
+  }
+
+  fun deleteRouterEndpoint(id: String) {
+    repo.secureKeyStore.deleteRouterEndpoint(id)
+    _uiNotice.value = "Removed router from failover pool."
+  }
+
+  fun clearRouterCooldown(id: String) {
+    repo.secureKeyStore.clearRouterCooldown(id)
+    _uiNotice.value = "Router cooldown cleared."
+  }
+
+  fun discoverOpenRouterFreeModels(apiKey: String = "") {
+    viewModelScope.launch {
+      _isDiscoveringOpenRouter.value = true
+      app.llmApiClient.discoverOpenRouterFreeModels(apiKey).fold(
+        onSuccess = { models ->
+          _openRouterFreeModels.value = models
+          _uiNotice.value = "Loaded ${models.size} free OpenRouter models."
+        },
+        onFailure = { err ->
+          _uiNotice.value = err.message ?: "Could not load OpenRouter :free catalog."
+        },
+      )
+      _isDiscoveringOpenRouter.value = false
+    }
   }
 
   fun addMemory(content: String, category: String = "fact") {

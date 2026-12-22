@@ -25,10 +25,15 @@ object AppUiCommonSense {
         guidance =
           """
           YouTube UI Rules:
-          - Half-screen Portrait Player: Video sits in top ~35% (y ~ 110..340). Fullscreen button ("Enter fullscreen" / "Fullscreen") is near bottom-right of video (~x:920, y:315).
-          - CRITICAL ROTATION RULE: Tapping Fullscreen rotates YouTube to LANDSCAPE (horizontal). Controls move completely and auto-hide after ~2.5s! NEVER batch Fullscreen + Play in the same step. First emit ONLY tap("Enter fullscreen") with continueObserving=true.
+          - SHORTS vs LONG VIDEO DISAMBIGUATION: Before tapping any video, inspect BOTH the screenshot AND node `bounds=[left, top, right, bottom]`!
+            • Shorts cards: marked "Shorts" or appear inside a Shorts shelf with tall vertical 9:16 portrait thumbnails (`bottom - top > right - left`).
+            • Regular Long-Form Videos: wide horizontal 16:9 thumbnails (`right - left > bottom - top`), full title text, channel name, views, and timestamp badge (e.g. "14:20").
+            • If user wants a normal/long video ("long video chala do", "play a long video") and ONLY Shorts or headers are visible, NEVER tap Shorts or a random top item — emit ONLY `scroll("down")` with `continueObserving=true` so Roamies gets a fresh screenshot of the 16:9 feed below!
+          - Half-screen Portrait Player: Video sits in the top band (y ~ 60..335). Immediately BELOW y=340 sits the Video Title & "...more" Description row!
+          - ANTI-DESCRIPTION SAFEGUARD: NEVER tap y >= 335 in portrait when trying to Fullscreen — tapping slightly below the video opens the Description sheet instead! ALWAYS set targetLabel="Enter fullscreen" (exact label from the live UI tree) and target the exact [x, y] shown next to "Enter fullscreen" in the Accessibility tree (if player controls faded, smart-tap auto-wakes the HUD or you can first tap center of video [500, 210] with continueObserving=true).
+          - CRITICAL ROTATION RULE: Tapping Fullscreen rotates YouTube to LANDSCAPE (horizontal). Controls move completely and auto-hide after ~2.5s! NEVER batch Fullscreen + Play in the same step. First emit ONLY tap(targetLabel="Enter fullscreen") with continueObserving=true.
           - Landscape Fullscreen Player: When orientation is LANDSCAPE, look at the fresh UI tree for "Play video" / "Play" or "Pause video". If player HUD controls are hidden (not visible in the tree), tap center of video (x=500, y=500, targetLabel="Video player") with continueObserving=true to wake the HUD, then tap "Play video" at its new live [x, y] on the next step!
-          - Search & Play First Video: Tap "Search" (top-right ~x:840, y:75) with continueObserving=true -> set_text query + ime_enter -> wait for results -> tap first regular video thumbnail/title card (avoid Shorts shelf or Ad badges unless requested).
+          - Search & Play Video: Tap "Search" (top-right ~x:840, y:75) with continueObserving=true -> set_text query + ime_enter -> inspect results for wide 16:9 video thumbnail/title card (skip Shorts shelf & Ad badges unless user asked for Shorts).
           """.trimIndent(),
       ),
       AppPlaybook(
