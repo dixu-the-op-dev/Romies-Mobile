@@ -152,7 +152,7 @@ fun CreditSaverControlCard(
     )
     SettingSwitchRow(
       title = "Grok Credit Saver",
-      subtitle = "Uses grok-3-mini for text/simple tasks and grok-2-vision-1212 only for vision",
+      subtitle = "Uses grok-4.3 for text/simple tasks and grok-2-vision-1212 only for vision",
       checked = preferences.grokCreditSaverEnabled,
       onCheckedChange = onToggleGrokCreditSaver,
       testTag = "toggle_grok_credit_saver",

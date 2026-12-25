@@ -329,13 +329,26 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
       if (provider == LlmProvider.CUSTOM && customBaseUrl.isNotBlank()) {
         repo.preferencesRepository.setCustomBaseUrl(customBaseUrl)
       }
-      val activeKey = repo.secureKeyStore.getKeyForProvider(provider)
+      val activeKey = repo.secureKeyStore.nextKeyForProvider(provider).first
+      val mismatch = com.example.ai.LlmApiClient.detectKeyProviderMismatch(provider, activeKey)
+      if (mismatch != null) {
+        _modelTestState.value = ConnectionTestState.Error(mismatch)
+        return@launch
+      }
+      val effectiveModel =
+        com.example.ai.LlmApiClient.migrateRetiredModelId(
+          provider,
+          modelId.ifBlank { provider.defaultModel },
+        )
+      if (effectiveModel != modelId && modelId.isNotBlank()) {
+        repo.preferencesRepository.setModelId(effectiveModel)
+      }
       _modelTestState.value = ConnectionTestState.Testing
       val result =
         app.llmApiClient.testConnection(
           provider = provider,
           apiKey = activeKey,
-          modelId = modelId.ifBlank { provider.defaultModel },
+          modelId = effectiveModel,
           customBaseUrl = customBaseUrl.ifBlank { LlmProvider.CUSTOM.defaultBaseUrl },
         )
       _modelTestState.value =

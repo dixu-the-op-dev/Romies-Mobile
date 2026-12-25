@@ -108,12 +108,15 @@ class PreferencesRepository(private val context: Context) {
   val preferencesFlow: Flow<RoamiesPreferences> =
     context.roamiesDataStore.data.map { prefs ->
       val provider = LlmProvider.fromId(prefs[Keys.LLM_PROVIDER_ID])
+      val rawSavedModel = prefs[Keys.MODEL_ID]?.takeIf { it.isNotBlank() } ?: provider.defaultModel
+      val migratedModel =
+        com.example.ai.LlmApiClient.migrateRetiredModelId(provider, rawSavedModel)
       RoamiesPreferences(
         character = CompanionCharacter.fromId(prefs[Keys.CHARACTER_ID]),
         buddySize = BuddySize.fromId(prefs[Keys.BUDDY_SIZE_ID]),
         themeMode = ThemeMode.fromId(prefs[Keys.THEME_MODE_ID]),
         llmProvider = provider,
-        modelId = prefs[Keys.MODEL_ID]?.takeIf { it.isNotBlank() } ?: provider.defaultModel,
+        modelId = migratedModel,
         customBaseUrl =
           prefs[Keys.CUSTOM_BASE_URL]?.takeIf { it.isNotBlank() }
             ?: LlmProvider.CUSTOM.defaultBaseUrl,

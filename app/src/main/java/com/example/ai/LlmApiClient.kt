@@ -390,36 +390,159 @@ class LlmApiClient(
       .map { raw -> parseStructuredResponse(raw) }
   }
 
+  private fun fetchAvailableChatModels(baseUrl: String, apiKey: String): Pair<Int, List<String>> {
+    val builder = Request.Builder().url("$baseUrl/models").get()
+    if (apiKey.isNotBlank()) {
+      builder.addHeader("Authorization", "Bearer $apiKey")
+    }
+    return try {
+      httpClient.newCall(builder.build()).execute().use { resp ->
+        val raw = resp.body?.string().orEmpty()
+        if (!resp.isSuccessful) {
+          return resp.code to emptyList()
+        }
+        val data = JSONObject(raw).optJSONArray("data") ?: return resp.code to emptyList()
+        val models = mutableListOf<String>()
+        for (i in 0 until data.length()) {
+          val id = data.optJSONObject(i)?.optString("id")?.trim().orEmpty()
+          val lower = id.lowercase()
+          if (id.isBlank()) continue
+          // Skip non-chat audio/moderation/guard/embedding models
+          if (
+            lower.contains("whisper") ||
+              lower.contains("tts") ||
+              lower.contains("orpheus") ||
+              lower.contains("guard") ||
+              lower.contains("embed") ||
+              lower.contains("moderation") ||
+              lower.contains("imagine") ||
+              lower.contains("distil-whisper")
+          ) {
+            continue
+          }
+          models.add(id)
+        }
+        resp.code to models
+      }
+    } catch (_: Exception) {
+      -1 to emptyList()
+    }
+  }
+
+  private fun pickFallbackModel(
+    provider: LlmProvider?,
+    requestedModel: String,
+    catalogModels: List<String>,
+  ): String? {
+    val preferred =
+      when (provider) {
+        LlmProvider.GROQ ->
+          listOf("openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "qwen/qwen3.6-27b")
+        LlmProvider.GROK_XAI ->
+          listOf("grok-4.3", "grok-4.7", "grok-2-vision-1212")
+        else -> emptyList()
+      }
+    for (p in preferred) {
+      if (catalogModels.any { it.equals(p, ignoreCase = true) } && !p.equals(requestedModel, ignoreCase = true)) {
+        return catalogModels.first { it.equals(p, ignoreCase = true) }
+      }
+    }
+    return catalogModels.firstOrNull { !it.equals(requestedModel, ignoreCase = true) }
+      ?: preferred.firstOrNull { !it.equals(requestedModel, ignoreCase = true) }
+  }
+
+  private fun isModelError(code: Int, message: String): Boolean {
+    if (code != 400 && code != 404) return false
+    val lower = message.lowercase()
+    return lower.contains("decommissioned") ||
+      lower.contains("deprecated") ||
+      lower.contains("does not exist") ||
+      lower.contains("model_not_found") ||
+      lower.contains("unknown model") ||
+      lower.contains("no such model") ||
+      lower.contains("not found") ||
+      lower.contains("invalid model") ||
+      lower.contains("not available") ||
+      lower.contains("blocked") ||
+      lower.contains("model")
+  }
+
+  private fun isJsonFormatError(code: Int, message: String): Boolean {
+    if (code != 400 && code != 422) return false
+    val lower = message.lowercase()
+    return lower.contains("response_format") ||
+      lower.contains("json_object") ||
+      lower.contains("json_validate_failed") ||
+      lower.contains("failed to validate json") ||
+      lower.contains("structured output") ||
+      lower.contains("json mode")
+  }
+
   private fun testOpenAiCompatible(
     provider: LlmProvider,
     baseUrl: String,
     apiKey: String,
     modelId: String,
   ): Result<String> {
-    val body =
-      JSONObject().apply {
-        put("model", modelId)
-        put(
-          "messages",
-          JSONArray().put(
-            JSONObject().apply {
-              put("role", "user")
-              put("content", "Reply with OK.")
-            }
-          ),
+    val cleanKey = apiKey.trim().trim('"', '\'', '`', '\n', '\r', ' ')
+    val migratedModel = migrateRetiredModelId(provider, modelId.ifBlank { provider.defaultModel })
+    val (modelsCode, catalogModels) = fetchAvailableChatModels(baseUrl, cleanKey)
+
+    if (modelsCode == 401 || modelsCode == 403) {
+      return Result.failure(
+        IllegalStateException(
+          "${provider.displayName} rejected this API key ($modelsCode). Double-check the key and selected provider."
         )
-        put("max_tokens", 12)
+      )
+    }
+
+    val candidates = buildList {
+      if (catalogModels.isEmpty() || catalogModels.any { it.equals(migratedModel, ignoreCase = true) }) {
+        add(migratedModel)
       }
-    val builder =
-      Request.Builder()
-        .url("$baseUrl/chat/completions")
-        .post(body.toString().toRequestBody(jsonMediaType))
-    if (apiKey.isNotBlank()) {
-      builder.addHeader("Authorization", "Bearer $apiKey")
+      pickFallbackModel(provider, migratedModel, catalogModels)?.let { if (!contains(it)) add(it) }
+      if (isEmpty()) add(migratedModel)
     }
-    return executeAndParseTest(builder.build(), provider.displayName, modelId) { raw ->
-      extractOpenAiText(raw)
+
+    var lastFailure: Throwable? = null
+    for (candidateModel in candidates) {
+      val body =
+        JSONObject().apply {
+          put("model", candidateModel)
+          put(
+            "messages",
+            JSONArray().put(
+              JSONObject().apply {
+                put("role", "user")
+                put("content", "Reply with OK.")
+              }
+            ),
+          )
+          put("max_tokens", 16)
+        }
+      val builder =
+        Request.Builder()
+          .url("$baseUrl/chat/completions")
+          .post(body.toString().toRequestBody(jsonMediaType))
+      if (cleanKey.isNotBlank()) {
+        builder.addHeader("Authorization", "Bearer $cleanKey")
+      }
+      val res =
+        executeAndParseTest(builder.build(), provider.displayName, candidateModel) { raw ->
+          extractOpenAiText(raw)
+        }
+      if (res.isSuccess) return res
+      lastFailure = res.exceptionOrNull()
     }
+
+    if (modelsCode in 200..299 && catalogModels.isNotEmpty()) {
+      return Result.success(
+        "${provider.displayName} key valid (${catalogModels.size} live models). Recommended: ${catalogModels.first()}"
+      )
+    }
+    return Result.failure(
+      lastFailure ?: IllegalStateException("${provider.displayName} connection failed.")
+    )
   }
 
   private fun geminiEndpoints(modelId: String, apiKey: String): List<String> {
@@ -631,52 +754,106 @@ class LlmApiClient(
         }
       }
 
-    val payload =
-      JSONObject().apply {
-        put("model", modelId)
-        put("messages", messagesArray)
-        put("temperature", 0.35)
-        put("max_tokens", 1300)
-        put("stream", true)
-        if (allowJsonFormat) {
-          put("response_format", JSONObject().put("type", "json_object"))
-        }
-      }
-
-    val builder =
-      Request.Builder()
-        .url("$baseUrl/chat/completions")
-        .addHeader("Accept", "text/event-stream, application/json")
-        .post(payload.toString().toRequestBody(jsonMediaType))
-    if (apiKey.isNotBlank()) {
-      builder.addHeader("Authorization", "Bearer $apiKey")
+    val attempts = mutableListOf<Triple<String, Boolean, Boolean>>()
+    attempts.add(Triple(modelId, allowJsonFormat, true))
+    if (allowJsonFormat) {
+      attempts.add(Triple(modelId, false, true))
     }
-    extraHeaders.forEach { (k, v) -> builder.addHeader(k, v) }
+    attempts.add(Triple(modelId, false, false))
 
-    return try {
-      httpClient.newCall(builder.build()).execute().use { resp ->
-        val contentType = resp.header("Content-Type").orEmpty().lowercase()
-        if (!resp.isSuccessful) {
-          val rawErr = resp.body?.string().orEmpty()
-          return Result.failure(
-            IllegalStateException("$providerLabel (${resp.code}): ${extractErrorMessage(rawErr)}")
-          )
-        }
-        val text =
-          if (contentType.contains("text/event-stream")) {
-            readOpenAiSseStream(resp, onPartialText)
-          } else {
-            val raw = resp.body?.string().orEmpty()
-            extractOpenAiText(raw).also { if (it.isNotBlank()) onPartialText(extractPartialSpokenPreview(it)) }
+    val matchedProvider =
+      when {
+        baseUrl.contains("api.groq.com", ignoreCase = true) -> LlmProvider.GROQ
+        baseUrl.contains("api.x.ai", ignoreCase = true) -> LlmProvider.GROK_XAI
+        else -> null
+      }
+    var triedModelFallback = false
+    var lastError: Throwable? = null
+    var idx = 0
+    while (idx < attempts.size) {
+      val (currentModel, useJsonFormat, useStream) = attempts[idx++]
+      val payload =
+        JSONObject().apply {
+          put("model", currentModel)
+          put("messages", messagesArray)
+          put("temperature", 0.35)
+          put("max_tokens", 1300)
+          put("stream", useStream)
+          if (useJsonFormat) {
+            put("response_format", JSONObject().put("type", "json_object"))
           }
-        if (text.isBlank()) Result.failure(IllegalStateException("$providerLabel returned empty."))
-        else Result.success(parseStructuredResponse(text))
+        }
+
+      val builder =
+        Request.Builder()
+          .url("$baseUrl/chat/completions")
+          .addHeader("Accept", if (useStream) "text/event-stream, application/json" else "application/json")
+          .post(payload.toString().toRequestBody(jsonMediaType))
+      if (apiKey.isNotBlank()) {
+        builder.addHeader("Authorization", "Bearer $apiKey")
       }
-    } catch (e: IOException) {
-      Result.failure(IOException("$providerLabel network error: ${e.message ?: "Timed out"}"))
-    } catch (e: Exception) {
-      Result.failure(e)
+      extraHeaders.forEach { (k, v) -> builder.addHeader(k, v) }
+
+      val outcome =
+        try {
+          httpClient.newCall(builder.build()).execute().use { resp ->
+            val contentType = resp.header("Content-Type").orEmpty().lowercase()
+            if (!resp.isSuccessful) {
+              val rawErr = resp.body?.string().orEmpty()
+              val errMsg = extractErrorMessage(rawErr)
+              lastError = IllegalStateException("$providerLabel (${resp.code}): $errMsg")
+
+              // Auto-fallback to a live model from provider catalog if current model is retired/unavailable
+              if (!triedModelFallback && isModelError(resp.code, errMsg)) {
+                triedModelFallback = true
+                val (_, catalog) = fetchAvailableChatModels(baseUrl, apiKey)
+                val fallback = pickFallbackModel(matchedProvider, currentModel, catalog)
+                if (!fallback.isNullOrBlank()) {
+                  attempts.add(idx, Triple(fallback, useJsonFormat, true))
+                  attempts.add(idx + 1, Triple(fallback, false, false))
+                  return@use null
+                }
+              }
+              // Auto-retry without response_format or streaming on strict 400/422 errors
+              if (useJsonFormat && isJsonFormatError(resp.code, errMsg)) {
+                return@use null
+              }
+              if (useStream && resp.code in listOf(400, 422) && errMsg.contains("stream", ignoreCase = true)) {
+                return@use null
+              }
+              if (useJsonFormat || useStream) {
+                return@use Result.failure<StructuredBuddyResponse>(lastError!!)
+              }
+              return Result.failure(lastError!!)
+            }
+            val text =
+              if (contentType.contains("text/event-stream")) {
+                readOpenAiSseStream(resp, onPartialText)
+              } else {
+                val raw = resp.body?.string().orEmpty()
+                extractOpenAiText(raw).also {
+                  if (it.isNotBlank()) onPartialText(extractPartialSpokenPreview(it))
+                }
+              }
+            if (text.isBlank()) Result.failure(IllegalStateException("$providerLabel returned empty."))
+            else Result.success(parseStructuredResponse(text))
+          }
+        } catch (e: IOException) {
+          lastError = IOException("$providerLabel network error: ${e.message ?: "Timed out"}")
+          Result.failure(lastError!!)
+        } catch (e: Exception) {
+          lastError = e
+          Result.failure(e)
+        }
+
+      if (outcome == null) continue
+      if (outcome.isSuccess) return outcome
+      lastError = outcome.exceptionOrNull()
+      // Only break early on non-retryable auth errors
+      val msg = lastError?.message.orEmpty()
+      if (msg.contains("(401)") || msg.contains("(403)")) break
     }
+    return Result.failure(lastError ?: IllegalStateException("$providerLabel request failed."))
   }
 
   private fun readOpenAiSseStream(
@@ -877,8 +1054,57 @@ class LlmApiClient(
 
   companion object {
     /**
+     * Migrates retired/shut-down Groq and xAI Grok model IDs to their live 2026 replacements
+     * so saved DataStore preferences never stay stuck on a dead model.
+     */
+    fun migrateRetiredModelId(provider: LlmProvider, modelId: String): String {
+      val clean = modelId.trim()
+      if (clean.isEmpty()) return provider.defaultModel
+      val lower = clean.lowercase()
+      return when (provider) {
+        LlmProvider.GROQ ->
+          when {
+            lower == "meta-llama/llama-4-scout-17b-16e-instruct" ||
+              lower == "llama-3.3-70b-versatile" ||
+              lower == "qwen/qwen3-32b" -> "openai/gpt-oss-120b"
+            lower == "llama-3.1-8b-instant" -> "openai/gpt-oss-20b"
+            else -> clean
+          }
+        LlmProvider.GROK_XAI ->
+          when {
+            lower == "grok-3" ||
+              lower == "grok-3-mini" ||
+              lower == "grok-3-mini-fast" -> "grok-4.3"
+            else -> clean
+          }
+        else -> clean
+      }
+    }
+
+    /**
+     * Detects obvious key-prefix / provider mismatches so users get a clear hint instead of 401.
+     */
+    fun detectKeyProviderMismatch(selected: LlmProvider, apiKey: String): String? {
+      val key = apiKey.trim()
+      if (key.isEmpty() || selected == LlmProvider.CUSTOM || selected == LlmProvider.GEMMA_ON_DEVICE) {
+        return null
+      }
+      return when {
+        key.startsWith("gsk_") && selected != LlmProvider.GROQ ->
+          "This looks like a Groq API key (gsk_...). Switch provider to Groq to use it."
+        key.startsWith("xai-") && selected != LlmProvider.GROK_XAI ->
+          "This looks like an xAI Grok API key (xai-...). Switch provider to xAI Grok to use it."
+        key.startsWith("sk-ant-") && selected != LlmProvider.ANTHROPIC ->
+          "This looks like an Anthropic Claude key (sk-ant-...). Switch provider to Anthropic Claude."
+        (key.startsWith("AIza") || key.startsWith("AQ.")) && selected != LlmProvider.GEMINI ->
+          "This looks like a Google Gemini key. Switch provider to Google Gemini to use it."
+        else -> null
+      }
+    }
+
+    /**
      * Layer 3 Credit Saver: routes simple non-vision turns to low-cost mini/lite models
-     * (including Grok Credit Saver: grok-3-mini vs grok-2-vision-1212).
+     * using live 2026 model IDs (migrating retired Groq/Grok IDs automatically).
      */
     fun resolveTieredModel(
       provider: LlmProvider,
@@ -887,32 +1113,29 @@ class LlmApiClient(
       creditSaverEnabled: Boolean,
       grokCreditSaverEnabled: Boolean,
     ): String {
+      val migrated = migrateRetiredModelId(provider, configuredModel)
       return when (provider) {
         LlmProvider.GROK_XAI -> {
           when {
             hasImage -> "grok-2-vision-1212"
-            grokCreditSaverEnabled || creditSaverEnabled -> "grok-3-mini"
-            else -> configuredModel
+            grokCreditSaverEnabled || creditSaverEnabled -> "grok-4.3"
+            else -> migrated
           }
         }
         LlmProvider.GEMINI -> {
-          if (creditSaverEnabled && !hasImage && configuredModel.equals("gemini-2.5-flash", ignoreCase = true)) {
+          if (creditSaverEnabled && !hasImage && migrated.equals("gemini-2.5-flash", ignoreCase = true)) {
             "gemini-2.5-flash-lite"
-          } else configuredModel
+          } else migrated
         }
         LlmProvider.GROQ -> {
           when {
-            hasImage &&
-              !configuredModel.contains("scout", ignoreCase = true) &&
-              !configuredModel.contains("qwen", ignoreCase = true) ->
-              "meta-llama/llama-4-scout-17b-16e-instruct"
-            creditSaverEnabled && !hasImage &&
-              !configuredModel.contains("8b-instant", ignoreCase = true) ->
-              "llama-3.1-8b-instant"
-            else -> configuredModel
+            hasImage -> "openai/gpt-oss-120b"
+            creditSaverEnabled && !migrated.contains("gpt-oss-20b", ignoreCase = true) ->
+              "openai/gpt-oss-20b"
+            else -> migrated
           }
         }
-        else -> configuredModel
+        else -> migrated
       }
     }
 

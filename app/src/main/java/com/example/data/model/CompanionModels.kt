@@ -356,13 +356,13 @@ enum class LlmProvider(
   GROQ(
     id = "groq",
     displayName = "Groq",
-    defaultModel = "meta-llama/llama-4-scout-17b-16e-instruct",
+    defaultModel = "openai/gpt-oss-20b",
     suggestedModels =
       listOf(
-        "meta-llama/llama-4-scout-17b-16e-instruct",
-        "qwen/qwen3.8-27b",
+        "openai/gpt-oss-20b",
         "openai/gpt-oss-120b",
-        "llama-3.1-8b-instant",
+        "qwen/qwen3.8-27b",
+        "qwen/qwen3.6-27b",
       ),
     defaultBaseUrl = "https://api.groq.com/openai/v1",
   ),
@@ -390,8 +390,8 @@ enum class LlmProvider(
   GROK_XAI(
     id = "grok_xai",
     displayName = "xAI Grok",
-    defaultModel = "grok-2-vision-1212",
-    suggestedModels = listOf("grok-2-vision-1212", "grok-3-mini"),
+    defaultModel = "grok-4.3",
+    suggestedModels = listOf("grok-4.3", "grok-4.7", "grok-2-vision-1212"),
     defaultBaseUrl = "https://api.x.ai/v1",
   ),
   CUSTOM(

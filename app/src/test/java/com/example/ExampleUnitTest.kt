@@ -71,7 +71,7 @@ class ExampleUnitTest {
     assertEquals(68, BuddySize.DEFAULT.dpValue)
     assertEquals(84, BuddySize.LARGE.dpValue)
     assertEquals(LlmProvider.GROQ, LlmProvider.fromId(null))
-    assertEquals("meta-llama/llama-4-scout-17b-16e-instruct", LlmProvider.GROQ.defaultModel)
+    assertEquals("openai/gpt-oss-20b", LlmProvider.GROQ.defaultModel)
     assertEquals(7, LlmProvider.entries.size)
     assertEquals("gemma-4-E2B-it", LlmProvider.GEMMA_ON_DEVICE.defaultModel)
     assertEquals(3, OfflineGemmaVariant.entries.size)
@@ -494,7 +494,7 @@ class ExampleUnitTest {
 
     // 3. Layer 3 Tiered Model Routing & Grok Credit Saver
     assertEquals(
-      "grok-3-mini",
+      "grok-4.3",
       LlmApiClient.resolveTieredModel(
         provider = LlmProvider.GROK_XAI,
         configuredModel = "grok-2-vision-1212",
@@ -524,7 +524,7 @@ class ExampleUnitTest {
       ),
     )
     assertEquals(
-      "llama-3.1-8b-instant",
+      "openai/gpt-oss-20b",
       LlmApiClient.resolveTieredModel(
         provider = LlmProvider.GROQ,
         configuredModel = "meta-llama/llama-4-scout-17b-16e-instruct",
@@ -534,7 +534,7 @@ class ExampleUnitTest {
       ),
     )
     assertEquals(
-      "meta-llama/llama-4-scout-17b-16e-instruct",
+      "openai/gpt-oss-120b",
       LlmApiClient.resolveTieredModel(
         provider = LlmProvider.GROQ,
         configuredModel = "llama-3.1-8b-instant",
@@ -543,6 +543,9 @@ class ExampleUnitTest {
         grokCreditSaverEnabled = false,
       ),
     )
+    assertNotNull(LlmApiClient.detectKeyProviderMismatch(LlmProvider.GROK_XAI, "gsk_test123"))
+    assertNotNull(LlmApiClient.detectKeyProviderMismatch(LlmProvider.GROQ, "xai-test123"))
+    assertNull(LlmApiClient.detectKeyProviderMismatch(LlmProvider.GROQ, "gsk_test123"))
 
     // 4. Unlimited Router Pool cooldown & multi-key round-robin rotation
     val now = 1_000_000L
