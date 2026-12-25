@@ -68,7 +68,12 @@ class RoamiesAccessibilityService : AccessibilityService() {
     }
 
     lastFocusBroadcastAtMs = now
-    broadcastActivityFocus(normX, normY, focusLabel.ifBlank { eventPkg.substringAfterLast('.') })
+    broadcastActivityFocus(
+      normX = normX,
+      normY = normY,
+      label = focusLabel.ifBlank { eventPkg.substringAfterLast('.') },
+      appPackage = eventPkg,
+    )
   }
 
   override fun onInterrupt() {
@@ -104,7 +109,18 @@ class RoamiesAccessibilityService : AccessibilityService() {
     }
   }
 
-  private fun broadcastActivityFocus(normX: Int, normY: Int, label: String) {
+  private fun isActiveWindowHandsOff(): Boolean {
+    val activePkg = rootInActiveWindow?.packageName?.toString().orEmpty()
+    val verdict = com.example.ai.SafetyGuard.checkPackageHandsOff(activePkg)
+    return verdict.level == com.example.ai.SafetyLevel.BLOCK
+  }
+
+  private fun broadcastActivityFocus(
+    normX: Int,
+    normY: Int,
+    label: String,
+    appPackage: String = "",
+  ) {
     RuntimeOverlayBus.reportActivityFocus(normX, normY, label)
     runCatching {
       sendBroadcast(
@@ -113,6 +129,7 @@ class RoamiesAccessibilityService : AccessibilityService() {
           .putExtra(EXTRA_FOCUS_X, normX.coerceIn(0, 1000))
           .putExtra(EXTRA_FOCUS_Y, normY.coerceIn(0, 1000))
           .putExtra(EXTRA_FOCUS_LABEL, label.take(40))
+          .putExtra(EXTRA_FOCUS_PACKAGE, appPackage.take(120))
       )
     }
   }
@@ -402,6 +419,7 @@ class RoamiesAccessibilityService : AccessibilityService() {
 
   fun performTapNormalized(normX: Int, normY: Int, screenWidth: Int, screenHeight: Int): Boolean =
     runCatching {
+      if (isActiveWindowHandsOff()) return false
       val info = getScreenMetricsInfo(screenWidth, screenHeight)
       val (xPx, yPx) =
         mapNormalizedToScreenPx(
@@ -425,6 +443,7 @@ class RoamiesAccessibilityService : AccessibilityService() {
     screenHeight: Int,
   ): Boolean =
     runCatching {
+      if (isActiveWindowHandsOff()) return false
       val (safeW, safeH) = getAuthoritativeScreenSize(screenWidth, screenHeight)
       val xPx = ((normX.coerceIn(0, 1000) / 1000f) * safeW.coerceAtLeast(2)).coerceIn(1f, safeW - 1f)
       val yPx = ((normY.coerceIn(0, 1000) / 1000f) * safeH.coerceAtLeast(2)).coerceIn(1f, safeH - 1f)
@@ -436,6 +455,7 @@ class RoamiesAccessibilityService : AccessibilityService() {
 
   fun performSwipeDirection(direction: String, screenWidth: Int, screenHeight: Int): Boolean =
     runCatching {
+      if (isActiveWindowHandsOff()) return false
       val (safeW, safeH) = getAuthoritativeScreenSize(screenWidth, screenHeight)
       val wF = safeW.coerceAtLeast(2).toFloat()
       val hF = safeH.coerceAtLeast(2).toFloat()
@@ -474,6 +494,7 @@ class RoamiesAccessibilityService : AccessibilityService() {
     screenHeight: Int = 2400,
   ): Boolean =
     runCatching {
+      if (isActiveWindowHandsOff()) return false
       val (safeW, safeH) = getAuthoritativeScreenSize(screenWidth, screenHeight)
       var root = rootInActiveWindow ?: return false
       var target = resolveEditableNode(root, targetLabel, normX, normY, safeW, safeH)
@@ -521,6 +542,7 @@ class RoamiesAccessibilityService : AccessibilityService() {
 
   fun performImeEnter(): Boolean =
     runCatching {
+      if (isActiveWindowHandsOff()) return false
       val root = rootInActiveWindow ?: return false
       val editable = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findFirstEditable(root)
       if (editable != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -630,6 +652,7 @@ class RoamiesAccessibilityService : AccessibilityService() {
     const val EXTRA_FOCUS_X = "extra_focus_x"
     const val EXTRA_FOCUS_Y = "extra_focus_y"
     const val EXTRA_FOCUS_LABEL = "extra_focus_label"
+    const val EXTRA_FOCUS_PACKAGE = "extra_focus_package"
 
     @Volatile private var instanceRef: WeakReference<RoamiesAccessibilityService>? = null
 

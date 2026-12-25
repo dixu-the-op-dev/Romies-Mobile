@@ -94,6 +94,13 @@ fun AbilitiesPanelScreen(
   onRefreshMcpTools: (McpServerEntity) -> Unit,
   onToggleMcpServer: (McpServerEntity) -> Unit,
   onDeleteMcpServer: (Long) -> Unit,
+  activeFocusBlock: com.example.focus.FocusBlock? = null,
+  onStartFocusBlock: (Int, String) -> Unit = { _, _ -> },
+  onStopFocusBlock: () -> Unit = {},
+  onSaveFocusDistractions: (String) -> Unit = {},
+  onToggleMorningBriefing: (Boolean) -> Unit = {},
+  onRunMorningBriefingNow: () -> Unit = {},
+  onToggleSafetyGuard: (Boolean) -> Unit = {},
 ) {
   val context = LocalContext.current
   var activeSubTab by remember { mutableStateOf(AbilitiesSubTab.CONNECTIONS) }
@@ -235,6 +242,16 @@ fun AbilitiesPanelScreen(
                 Text("Accessibility Settings")
               }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+            AbilityToggleRow(
+              title = "Safety Guardrails (HANDS_OFF)",
+              subtitle = "Block autonomous taps & typing in password vaults, authenticators, and payment apps",
+              checked = preferences.safetyGuardEnabled,
+              testTag = "toggle_safety_guard",
+              onCheckedChange = onToggleSafetyGuard,
+            )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
@@ -625,6 +642,131 @@ fun AbilitiesPanelScreen(
                   Icon(Icons.Default.DeleteOutline, contentDescription = "Delete reminder")
                 }
               }
+            }
+          }
+        }
+
+        item {
+          var focusMinutes by remember { mutableIntStateOf(25) }
+          var focusTask by remember { mutableStateOf("") }
+          var distractionsInput by remember(preferences.focusDistractions) {
+            mutableStateOf(preferences.focusDistractions)
+          }
+
+          PanelCard(modifier = Modifier.iosStaggeredReveal(1).testTag("focus_mode_card")) {
+            Text(
+              text = "Focus Mode",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+            Text(
+              text = "Timed work block that watches foreground apps via Accessibility and nudges playfully if you drift.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (activeFocusBlock != null) {
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(12.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = "Active • ${activeFocusBlock.formattedRemaining()} left",
+                      style = MaterialTheme.typography.bodyMedium,
+                      fontWeight = FontWeight.Bold,
+                      color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (activeFocusBlock.task.isNotBlank()) {
+                      Text(
+                        text = activeFocusBlock.task,
+                        style = MaterialTheme.typography.bodySmall,
+                      )
+                    }
+                    if (activeFocusBlock.drifts > 0) {
+                      Text(
+                        text = "Drifts caught: ${activeFocusBlock.drifts}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    }
+                  }
+                  OutlinedButton(
+                    onClick = onStopFocusBlock,
+                    modifier = Modifier.testTag("focus_stop_button"),
+                  ) {
+                    Text("End")
+                  }
+                }
+              }
+            } else {
+              OutlinedTextField(
+                value = focusTask,
+                onValueChange = { focusTask = it },
+                label = { Text("What are you focusing on? (optional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("focus_task_input"),
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(15, 25, 45, 60).forEach { mins ->
+                  FilterChip(
+                    selected = focusMinutes == mins,
+                    onClick = { focusMinutes = mins },
+                    colors = roamiesChipColors(),
+                    label = { Text("${mins}m") },
+                  )
+                }
+              }
+              Button(
+                onClick = {
+                  onStartFocusBlock(focusMinutes, focusTask)
+                  focusTask = ""
+                },
+                modifier = Modifier.fillMaxWidth().testTag("focus_start_button"),
+              ) {
+                Text("Start ${focusMinutes}m Focus Block")
+              }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            OutlinedTextField(
+              value = distractionsInput,
+              onValueChange = { distractionsInput = it },
+              label = { Text("Custom distractions (comma-separated)") },
+              placeholder = { Text("youtube.com, Reddit, Instagram, TikTok") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth().testTag("focus_distractions_input"),
+            )
+            OutlinedButton(
+              onClick = { onSaveFocusDistractions(distractionsInput) },
+              modifier = Modifier.fillMaxWidth().testTag("focus_save_distractions_button"),
+            ) {
+              Text("Save Distraction List")
+            }
+          }
+        }
+
+        item {
+          PanelCard(modifier = Modifier.iosStaggeredReveal(2).testTag("morning_briefing_card")) {
+            AbilityToggleRow(
+              title = "Morning Briefing",
+              subtitle = "In-character daily summary of due & overdue reminders (4 AM day rollover)",
+              checked = preferences.morningBriefingEnabled,
+              testTag = "toggle_morning_briefing",
+              onCheckedChange = onToggleMorningBriefing,
+            )
+            OutlinedButton(
+              onClick = onRunMorningBriefingNow,
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+              modifier = Modifier.fillMaxWidth().testTag("run_morning_briefing_button"),
+            ) {
+              Text("Brief Me Now", color = MaterialTheme.colorScheme.primary)
             }
           }
         }

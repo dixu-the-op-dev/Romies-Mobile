@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
       val recentChats by viewModel.recentChats.collectAsStateWithLifecycle()
       val notice by viewModel.uiNotice.collectAsStateWithLifecycle()
       val showFirstLaunchWizard by viewModel.showFirstLaunchWizard.collectAsStateWithLifecycle()
+      val activeFocusBlock by viewModel.activeFocusBlock.collectAsStateWithLifecycle()
 
       val isSkydive = preferences.character == CompanionCharacter.SKYDIVE
       RoamiesMobileTheme(
@@ -189,6 +190,13 @@ class MainActivity : ComponentActivity() {
               onRefreshMcpTools = viewModel::refreshMcpServerTools,
               onToggleMcpServer = viewModel::toggleMcpServer,
               onDeleteMcpServer = viewModel::deleteMcpServer,
+              activeFocusBlock = activeFocusBlock,
+              onStartFocusBlock = viewModel::startFocusBlock,
+              onStopFocusBlock = viewModel::stopFocusBlock,
+              onSaveFocusDistractions = viewModel::setFocusDistractions,
+              onToggleMorningBriefing = viewModel::setMorningBriefingEnabled,
+              onRunMorningBriefingNow = viewModel::runMorningBriefingNow,
+              onToggleSafetyGuard = viewModel::setSafetyGuardEnabled,
             )
           },
           modelContent = {
@@ -247,6 +255,7 @@ class MainActivity : ComponentActivity() {
               onTestGeminiImage = viewModel::testGeminiImageConnection,
               onSaveFishCredentials = viewModel::saveFishAudioCredentials,
               onTestVoiceOutput = viewModel::testVoiceOutput,
+              onSaveCustomWakeName = viewModel::setCustomWakeName,
             )
           },
           behaviorContent = {
@@ -279,6 +288,7 @@ class MainActivity : ComponentActivity() {
               onOpenSetupWizard = viewModel::openSetupWizard,
               onBuildExportJson = viewModel::buildExportJson,
               onClearMemory = viewModel::clearAllMemory,
+              onBuildDiagnosticsReport = viewModel::buildDiagnosticsReport,
             )
           },
         )

@@ -1091,12 +1091,143 @@ class RoamiesViewModel(application: Application) : AndroidViewModel(application)
     }
   }
 
+  val activeFocusBlock: StateFlow<com.example.focus.FocusBlock?> =
+    com.example.focus.FocusModeManager.activeBlock
+
+  fun startFocusBlock(minutes: Int, task: String) {
+    val block = com.example.focus.FocusModeManager.startBlock(minutes = minutes, task = task)
+    val label = if (block.task.isNotBlank()) " for \"${block.task}\"" else ""
+    _uiNotice.value = "Focus block started (${block.minutes}m)$label."
+  }
+
+  fun stopFocusBlock() {
+    com.example.focus.FocusModeManager.stopBlock()
+    _uiNotice.value = "Focus block ended."
+  }
+
+  fun setFocusDistractions(raw: String) {
+    viewModelScope.launch {
+      val parsed = com.example.focus.FocusModeManager.parseDistractions(raw)
+      val normalized = if (raw.isBlank()) "" else parsed.joinToString(", ")
+      repo.preferencesRepository.setFocusDistractions(normalized)
+      _uiNotice.value = if (normalized.isBlank()) "Using default distraction list." else "Saved ${parsed.size} distraction rule(s)."
+    }
+  }
+
+  fun setMorningBriefingEnabled(enabled: Boolean) {
+    viewModelScope.launch { repo.preferencesRepository.setMorningBriefingEnabled(enabled) }
+  }
+
+  fun setSafetyGuardEnabled(enabled: Boolean) {
+    viewModelScope.launch {
+      repo.preferencesRepository.setSafetyGuardEnabled(enabled)
+      _uiNotice.value =
+        if (enabled) "Safety Guardrails (HANDS_OFF) enabled."
+        else "Safety Guardrails disabled. Be careful with protected apps."
+    }
+  }
+
+  fun setCustomWakeName(raw: String) {
+    when (val res = com.example.voice.WakeNameValidator.cleanWakeName(raw)) {
+      is com.example.voice.WakeNameResult.Valid -> {
+        viewModelScope.launch {
+          repo.preferencesRepository.setCustomWakeName(res.normalizedName)
+          _uiNotice.value =
+            if (res.normalizedName.isEmpty()) "Wake name reset to default (Roamies)."
+            else "Custom wake name saved: \"Hey ${res.normalizedName}\""
+        }
+      }
+      is com.example.voice.WakeNameResult.Invalid -> {
+        _uiNotice.value = res.reason
+      }
+    }
+  }
+
+  fun runMorningBriefingNow() {
+    viewModelScope.launch {
+      val prefs = preferences.value
+      val openRems = repo.getActiveRemindersSnapshot()
+      val text =
+        com.example.ai.MorningBriefingHelper.buildInstantBriefingText(
+          character = prefs.character,
+          reminders = openRems,
+        )
+      repo.preferencesRepository.setLastBriefingDay(
+        com.example.ai.MorningBriefingHelper.briefDay()
+      )
+      val structured =
+        StructuredBuddyResponse(
+          mode = "chat",
+          spokenSummary = text,
+          explainCard =
+            ExplainCardContent(
+              cardType = "summary",
+              title = "Morning Briefing",
+              summary = text,
+              statusBadge = "Briefing",
+            ),
+        )
+      handleInAppResponse(structured, prefs)
+      _uiNotice.value = "Morning briefing ready."
+    }
+  }
+
+  suspend fun buildDiagnosticsReport(): String {
+    val prefs = preferences.value
+    val perms = readPermissions(app)
+    val configSummary =
+      com.example.ai.DiagnosticsReporter.scrubConfig(
+        mapOf(
+          "character" to prefs.character.id,
+          "provider" to prefs.llmProvider.id,
+          "model" to prefs.modelId,
+          "voiceOutput" to prefs.voiceOutputMode.id,
+          "speechInput" to prefs.speechInputMode.id,
+          "wakeWordEnabled" to prefs.wakeWordEnabled,
+          "customWakeName" to prefs.customWakeName.ifBlank { "Roamies" },
+          "morningBriefingEnabled" to prefs.morningBriefingEnabled,
+          "safetyGuardEnabled" to prefs.safetyGuardEnabled,
+          "creditSaverEnabled" to prefs.creditSaverEnabled,
+          "geminiApiKey" to repo.secureKeyStore.getGeminiApiKey(),
+          "groqApiKey" to repo.secureKeyStore.getKeyForProvider(LlmProvider.GROQ),
+        )
+      )
+    val sections =
+      listOf(
+        "Preferences (Scrubbed)" to configSummary.entries.joinToString("\n") { "${it.key}: ${it.value}" },
+        "Permissions" to
+          """
+          overlayGranted: ${perms.overlayGranted}
+          micGranted: ${perms.micGranted}
+          notificationsGranted: ${perms.notificationsGranted}
+          screenVisionActive: ${perms.screenVisionActive}
+          accessibilityConnected: ${perms.accessibilityConnected}
+          accessibilityMalfunctioning: ${perms.accessibilityMalfunctioning}
+          """.trimIndent(),
+        "Runtime State" to
+          """
+          overlayState: ${overlayState.value}
+          wakeWordActive: ${wakeWordActive.value}
+          wakeStatusText: ${wakeStatusText.value}
+          memoriesCount: ${memories.value.size}
+          remindersCount: ${reminders.value.size}
+          skillsCount: ${skills.value.size}
+          mcpServersCount: ${mcpServers.value.size}
+          """.trimIndent(),
+      )
+    return com.example.ai.DiagnosticsReporter.buildReport(
+      appVersion = com.example.data.model.WhatsNewCatalog.CURRENT_VERSION,
+      sections = sections,
+    )
+  }
+
   suspend fun buildExportJson(): String = repo.exportMemoryBackupJson()
 
   fun clearAllMemory() {
     viewModelScope.launch {
       reminders.value.forEach { app.reminderScheduler.cancelReminder(it.id) }
       repo.clearAllMemoryAndHistory()
+      com.example.ai.LookSwitchGuard.reset()
       _uiNotice.value = "All memories, skills, MCP servers, routines, and history cleared."
     }
   }

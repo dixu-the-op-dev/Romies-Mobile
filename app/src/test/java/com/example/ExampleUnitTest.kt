@@ -591,4 +591,73 @@ class ExampleUnitTest {
     assertEquals(CompanionCharacter.SKYDIVE, WakeWordMatcher.match("ok sky open notes")?.characterMatch)
     assertEquals(CompanionCharacter.JARVIS, WakeWordMatcher.match("hay jerviz")?.characterMatch)
   }
+
+  @Test
+  fun roamiesParityModules_workCorrectly() {
+    // 1. FocusModeManager
+    val parsed = com.example.focus.FocusModeManager.parseDistractions("https://www.youtube.com/watch?v=1, Reddit, reddit")
+    assertEquals(listOf("youtube.com", "Reddit"), parsed)
+    val hit =
+      com.example.focus.FocusModeManager.matchDistraction(
+        packageName = "com.google.android.youtube",
+        appLabelOrTitle = "YouTube",
+      )
+    assertNotNull(hit)
+    assertNull(
+      com.example.focus.FocusModeManager.matchDistraction(
+        packageName = "com.aistudio.roamies.kxmpzq",
+        appLabelOrTitle = "Roamies Mobile",
+      )
+    )
+    val startMs = 1_700_000_000_000L
+    val block = com.example.focus.FocusModeManager.startBlock(minutes = 25, task = "Ship APK", nowMs = startMs)
+    val (afterOne, resOne) = com.example.focus.FocusModeManager.check(block, "com.google.android.youtube", "YouTube", nowMs = startMs + 20_000L)
+    assertEquals(com.example.focus.FocusCheckResult.None, resOne)
+    val (afterTwo, resTwo) = com.example.focus.FocusModeManager.check(afterOne!!, "com.google.android.youtube", "YouTube", nowMs = startMs + 40_000L)
+    assertTrue(resTwo is com.example.focus.FocusCheckResult.Nudge)
+    assertNotNull(afterTwo)
+    com.example.focus.FocusModeManager.stopBlock()
+
+    // 2. MorningBriefingHelper (4 AM rollover)
+    val dayStr = com.example.ai.MorningBriefingHelper.briefDay(1_700_000_000_000L)
+    assertTrue(dayStr.matches(Regex("\\d{4}-\\d{2}-\\d{2}")))
+    val note = com.example.ai.MorningBriefingHelper.buildBriefNote(enabled = true, lastDay = "", byVoice = true, reminders = emptyList())
+    assertNotNull(note)
+    assertNull(com.example.ai.MorningBriefingHelper.buildBriefNote(enabled = true, lastDay = com.example.ai.MorningBriefingHelper.briefDay(), byVoice = true, reminders = emptyList()))
+
+    // 3. LookSwitchGuard
+    com.example.ai.LookSwitchGuard.reset()
+    com.example.ai.LookSwitchGuard.recordSpeaker(CompanionCharacter.JARVIS)
+    assertEquals("", com.example.ai.LookSwitchGuard.buildTransitionLine(CompanionCharacter.JARVIS))
+    val switchNote = com.example.ai.LookSwitchGuard.buildTransitionLine(CompanionCharacter.SKYDIVE)
+    assertTrue(switchNote.contains("ChatGPT Skydive"))
+    assertTrue(switchNote.contains("JARVIS"))
+    com.example.ai.LookSwitchGuard.reset()
+
+    // 4. SafetyGuard (HANDS_OFF)
+    assertEquals(com.example.ai.SafetyLevel.BLOCK, com.example.ai.SafetyGuard.checkPackageHandsOff("com.x8bit.bitwarden").level)
+    assertEquals(com.example.ai.SafetyLevel.BLOCK, com.example.ai.SafetyGuard.checkPackageHandsOff("com.google.android.apps.authenticator2").level)
+    assertEquals(com.example.ai.SafetyLevel.BLOCK, com.example.ai.SafetyGuard.checkPackageHandsOff("com.paypal.android.p2pmobile").level)
+    assertEquals(com.example.ai.SafetyLevel.SAFE, com.example.ai.SafetyGuard.checkPackageHandsOff("com.google.android.youtube").level)
+    assertEquals(com.example.ai.SafetyLevel.BLOCK, com.example.ai.SafetyGuard.checkFilePathAccess("/home/user/.env").level)
+
+    // 5. DiagnosticsReporter redaction
+    val redacted = com.example.ai.DiagnosticsReporter.redact("key=gsk_1234567890abcdef1234 email=test@example.com Authorization: Bearer abcdefghijklmnopqrstuvwxyz")
+    assertFalse(redacted.contains("gsk_1234567890abcdef1234"))
+    assertFalse(redacted.contains("test@example.com"))
+    assertTrue(redacted.contains("<key>"))
+    assertTrue(redacted.contains("<email>"))
+    assertTrue(redacted.contains("Bearer <token>"))
+
+    // 6. WakeNameValidator
+    assertEquals(com.example.voice.WakeNameResult.Valid("Nova"), com.example.voice.WakeNameValidator.cleanWakeName("Hey Nova"))
+    assertEquals(com.example.voice.WakeNameResult.Valid(""), com.example.voice.WakeNameValidator.cleanWakeName("Roamies"))
+    assertTrue(com.example.voice.WakeNameValidator.cleanWakeName("siri") is com.example.voice.WakeNameResult.Invalid)
+    assertTrue(com.example.voice.WakeNameValidator.cleanWakeName("hey buddy two") is com.example.voice.WakeNameResult.Invalid)
+    assertTrue(com.example.voice.WakeNameValidator.cleanWakeName("ab") is com.example.voice.WakeNameResult.Invalid)
+
+    // 7. WhatsNewCatalog
+    assertEquals("v0.1.64-mobile", com.example.data.model.WhatsNewCatalog.CURRENT_VERSION)
+    assertTrue(com.example.data.model.WhatsNewCatalog.releases.first().items.size >= 5)
+  }
 }

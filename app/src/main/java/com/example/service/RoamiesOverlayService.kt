@@ -184,7 +184,45 @@ class RoamiesOverlayService : Service() {
         val x = intent.getIntExtra(RoamiesAccessibilityService.EXTRA_FOCUS_X, 500)
         val y = intent.getIntExtra(RoamiesAccessibilityService.EXTRA_FOCUS_Y, 500)
         val label = intent.getStringExtra(RoamiesAccessibilityService.EXTRA_FOCUS_LABEL).orEmpty()
+        val pkg = intent.getStringExtra(RoamiesAccessibilityService.EXTRA_FOCUS_PACKAGE).orEmpty()
         RuntimeOverlayBus.reportActivityFocus(x, y, label)
+        if (pkg.isNotBlank()) {
+          val state = RuntimeOverlayBus.overlayState.value
+          val canNudge =
+            com.example.focus.FocusModeManager.nudgeAllowedNow(
+              isBusy = state == OverlayRuntimeState.THINKING || state == OverlayRuntimeState.ACTING,
+              isVoiceActive = state == OverlayRuntimeState.LISTENING,
+            )
+          when (
+            val result =
+              com.example.focus.FocusModeManager.onForegroundObserved(
+                packageName = pkg,
+                title = label,
+                customDistractionsText = latestPrefs.focusDistractions,
+                canNudgeNow = canNudge,
+              )
+          ) {
+            is com.example.focus.FocusCheckResult.Nudge -> {
+              val msg =
+                com.example.focus.FocusModeManager.formatNudgeMessage(result.target, result.task)
+              RuntimeOverlayBus.setStatusBanner(msg)
+              app.voiceController.speak(
+                text = msg,
+                mode = latestPrefs.voiceOutputMode,
+                character = latestPrefs.character,
+                geminiApiKey = app.secureKeyStore.getGeminiApiKey(),
+                geminiTtsVoice = latestPrefs.geminiTtsVoice,
+                fishApiKey = app.secureKeyStore.getFishAudioApiKey(),
+                fishReferenceId = app.secureKeyStore.getFishAudioReferenceId(),
+                onFallbackNotice = {},
+              )
+            }
+            is com.example.focus.FocusCheckResult.Ended -> {
+              RuntimeOverlayBus.setStatusBanner("Focus block complete!")
+            }
+            com.example.focus.FocusCheckResult.None -> Unit
+          }
+        }
       }
     }
 
