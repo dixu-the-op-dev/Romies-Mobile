@@ -57,6 +57,11 @@ data class RoamiesPreferences(
   val startOnBoot: Boolean = false,
   val buddyTouchThrough: Boolean = false,
   val onboardingCompleted: Boolean = false,
+  val focusDistractions: String = "",
+  val morningBriefingEnabled: Boolean = true,
+  val lastBriefingDay: String = "",
+  val customWakeName: String = "",
+  val safetyGuardEnabled: Boolean = true,
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -93,6 +98,11 @@ class PreferencesRepository(private val context: Context) {
     val START_ON_BOOT = booleanPreferencesKey("start_on_boot")
     val BUDDY_TOUCH_THROUGH = booleanPreferencesKey("buddy_touch_through")
     val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+    val FOCUS_DISTRACTIONS = stringPreferencesKey("focus_distractions")
+    val MORNING_BRIEFING_ENABLED = booleanPreferencesKey("morning_briefing_enabled")
+    val LAST_BRIEFING_DAY = stringPreferencesKey("last_briefing_day")
+    val CUSTOM_WAKE_NAME = stringPreferencesKey("custom_wake_name")
+    val SAFETY_GUARD_ENABLED = booleanPreferencesKey("safety_guard_enabled")
   }
 
   val preferencesFlow: Flow<RoamiesPreferences> =
@@ -133,6 +143,11 @@ class PreferencesRepository(private val context: Context) {
         startOnBoot = prefs[Keys.START_ON_BOOT] ?: false,
         buddyTouchThrough = prefs[Keys.BUDDY_TOUCH_THROUGH] ?: false,
         onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+        focusDistractions = prefs[Keys.FOCUS_DISTRACTIONS] ?: "",
+        morningBriefingEnabled = prefs[Keys.MORNING_BRIEFING_ENABLED] ?: true,
+        lastBriefingDay = prefs[Keys.LAST_BRIEFING_DAY] ?: "",
+        customWakeName = prefs[Keys.CUSTOM_WAKE_NAME] ?: "",
+        safetyGuardEnabled = prefs[Keys.SAFETY_GUARD_ENABLED] ?: true,
       )
     }
 
@@ -270,5 +285,25 @@ class PreferencesRepository(private val context: Context) {
 
   suspend fun setTopNotchPinned(pinned: Boolean) {
     context.roamiesDataStore.edit { it[Keys.TOP_NOTCH_PINNED] = pinned }
+  }
+
+  suspend fun setFocusDistractions(distractions: String) {
+    context.roamiesDataStore.edit { it[Keys.FOCUS_DISTRACTIONS] = distractions.trim() }
+  }
+
+  suspend fun setMorningBriefingEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.MORNING_BRIEFING_ENABLED] = enabled }
+  }
+
+  suspend fun setLastBriefingDay(day: String) {
+    context.roamiesDataStore.edit { it[Keys.LAST_BRIEFING_DAY] = day.trim() }
+  }
+
+  suspend fun setCustomWakeName(name: String) {
+    context.roamiesDataStore.edit { it[Keys.CUSTOM_WAKE_NAME] = name.trim() }
+  }
+
+  suspend fun setSafetyGuardEnabled(enabled: Boolean) {
+    context.roamiesDataStore.edit { it[Keys.SAFETY_GUARD_ENABLED] = enabled }
   }
 }

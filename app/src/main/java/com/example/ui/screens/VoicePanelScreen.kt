@@ -92,6 +92,7 @@ fun VoicePanelScreen(
   onTestGeminiImage: (String) -> Unit,
   onSaveFishCredentials: (String, String) -> Unit,
   onTestVoiceOutput: () -> Unit,
+  onSaveCustomWakeName: (String) -> Unit = {},
 ) {
   val micPermissionLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -363,6 +364,30 @@ fun VoicePanelScreen(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
               )
             }
+          }
+        }
+
+        var customWakeInput by remember(preferences.customWakeName) {
+          mutableStateOf(preferences.customWakeName)
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          OutlinedTextField(
+            value = customWakeInput,
+            onValueChange = { customWakeInput = it },
+            label = { Text("Custom wake name (optional)") },
+            placeholder = { Text("e.g., Nova or Jarvis (blank = Roamies)") },
+            singleLine = true,
+            modifier = Modifier.weight(1f).testTag("custom_wake_name_input"),
+          )
+          OutlinedButton(
+            onClick = { onSaveCustomWakeName(customWakeInput) },
+            modifier = Modifier.testTag("save_custom_wake_name_button"),
+          ) {
+            Text(if (customWakeInput.isBlank()) "Reset" else "Save")
           }
         }
       }

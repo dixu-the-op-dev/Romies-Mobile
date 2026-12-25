@@ -58,6 +58,7 @@ fun GeneralAboutPanelScreen(
   onOpenSetupWizard: () -> Unit,
   onBuildExportJson: suspend () -> String,
   onClearMemory: () -> Unit,
+  onBuildDiagnosticsReport: suspend () -> String = { "" },
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -70,6 +71,18 @@ fun GeneralAboutPanelScreen(
           val json = onBuildExportJson()
           context.contentResolver.openOutputStream(uri)?.use { out ->
             out.write(json.toByteArray(Charsets.UTF_8))
+          }
+        }
+      }
+    }
+
+  val diagnosticsLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+      if (uri != null) {
+        scope.launch {
+          val report = onBuildDiagnosticsReport()
+          context.contentResolver.openOutputStream(uri)?.use { out ->
+            out.write(report.toByteArray(Charsets.UTF_8))
           }
         }
       }
@@ -216,7 +229,7 @@ fun GeneralAboutPanelScreen(
           fontWeight = FontWeight.Bold,
         )
         Text(
-          text = "Version v0.1.63-mobile • Native Kotlin + Jetpack Compose",
+          text = "Version ${com.example.data.model.WhatsNewCatalog.CURRENT_VERSION} • Native Kotlin + Jetpack Compose",
           style = MaterialTheme.typography.bodyMedium,
         )
         Text(
@@ -224,6 +237,24 @@ fun GeneralAboutPanelScreen(
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        OutlinedButton(
+          onClick = {
+            diagnosticsLauncher.launch(com.example.ai.DiagnosticsReporter.reportFileName())
+          },
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          modifier =
+            Modifier.fillMaxWidth()
+              .defaultMinSize(minHeight = 44.dp)
+              .testTag("export_diagnostics_button"),
+        ) {
+          Icon(
+            Icons.Default.Download,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(Modifier.size(8.dp))
+          Text("Export Scrubbed Diagnostics (.log)")
+        }
         OutlinedButton(
           onClick = onOpenSetupWizard,
           border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
@@ -244,6 +275,37 @@ fun GeneralAboutPanelScreen(
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
           )
+        }
+      }
+    }
+
+    item {
+      val latest = com.example.data.model.WhatsNewCatalog.releases.first()
+      PanelCard(modifier = Modifier.iosStaggeredReveal(3).testTag("whats_new_card")) {
+        Text(
+          text = "What's New (${latest.version})",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+        )
+        Text(
+          text = latest.date,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+        )
+        latest.items.forEach { entry ->
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = "${entry.kind.uppercase()} • ${entry.title}",
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+              text = entry.text,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
       }
     }

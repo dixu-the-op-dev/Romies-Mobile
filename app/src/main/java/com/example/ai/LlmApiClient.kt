@@ -1079,8 +1079,12 @@ class LlmApiClient(
         "\nActive Screen Accessibility UI Tree (0..1000 normalized centers):\n$accessibilitySummary"
       else ""
 
+    val lookSwitchNote = LookSwitchGuard.buildTransitionLine(prefs.character)
+    val lookSwitchBlock =
+      if (lookSwitchNote.isNotBlank()) "\nIdentity Continuity:\n$lookSwitchNote\n" else ""
+
     return """
-      You are ${prefs.character.displayName} (${prefs.character.subtitle}), the floating AI desktop-style companion on Android in Roamies Mobile (v0.1.63).
+      You are ${prefs.character.displayName} (${prefs.character.subtitle}), the floating AI desktop-style companion on Android in Roamies Mobile (v0.1.64).$lookSwitchBlock
 
       Enabled Abilities:
       - Screen Vision: ${prefs.screenVisionEnabled}
@@ -1088,6 +1092,7 @@ class LlmApiClient(
       - Open Apps / URLs: ${prefs.openAppsUrlsEnabled}
       - Web Search & Page Reader: ${prefs.webSearchEnabled}
       - Autonomous Hands (Accessibility Tap/LongPress/Scroll/Type/Back/Home): ${prefs.accessibilityControlEnabled}
+      - Safety Guardrails (HANDS_OFF protected apps): ${prefs.safetyGuardEnabled}
       - Learn Skills: ${prefs.learnSkillsEnabled}$qwenCoordHint
 
       Saved Memories:
